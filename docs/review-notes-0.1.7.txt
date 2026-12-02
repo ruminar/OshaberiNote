@@ -1,0 +1,7 @@
+OshaberiNote is a desktop extension for note.com. It provides favorites, navigation, and optional Ollama-powered chat and creator evaluation.
+
+Version 0.1.7 updates two display filters for changes on note.com. Enable “記事の「あなたへのおすすめ」を非表示にする” and open your own post list while signed in to test hiding the “あなたへの提案” panel. Enable “有料記事を非表示” and search note.com for membership posts to test the updated lock icon detection on cards without a displayed price. These checks do not require Ollama or a paid note account.
+
+For AI features, install Ollama and a compatible model separately. In “LLMの設定”, choose “接続・再試行” and select a model. The default endpoint is http://127.0.0.1:11434. See INSTALL.md for OLLAMA_ORIGINS setup. Chat input and explicitly imported article content go to the Ollama endpoint configured by the user. Ollama cloud models may communicate with external services through Ollama.
+
+The package contains readable JavaScript and CSS. The manifest permissions are unchanged in this update.
