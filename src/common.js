@@ -364,7 +364,7 @@
     value.tagGroups = value.tagGroups.map(group => ({ id: group.id, name: group.name, items: group.tags.map(item => typeof item === "string" ? { type: "tag", tag: item } : item) }));
     return validateTransferSettings(value, 9);
   }
-  function exportSettings(settings) {
+  function exportSettings(settings, { pretty = false } = {}) {
     const value = transferSettings(settings);
     value.tagGroups = value.tagGroups.map(group => ({ id: group.id, name: group.name, items: group.tags.map(item => typeof item === "string" ? { type: "tag", tag: item } : item) }));
     delete value.mode;
@@ -373,7 +373,7 @@
     value.ollamaUrl = normalizeOllamaUrl(settings.ollamaUrl);
     value.ollamaModel = validateModel(settings.ollamaModel);
     value.ollamaSystemPrompt = validateSystemPrompt(settings.ollamaSystemPrompt === undefined ? "" : settings.ollamaSystemPrompt);
-    const json = JSON.stringify({ format: "oshaberi-note-settings", schemaVersion: 1, settings: value });
+    const json = JSON.stringify({ format: "oshaberi-note-settings", schemaVersion: 1, settings: value }, null, pretty ? 2 : 0);
     if (json.length > 1048576) throw new Error("設定JSONは1,048,576文字以内で入力してください。");
     return json;
   }

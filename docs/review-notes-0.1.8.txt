@@ -1,0 +1,7 @@
+OshaberiNote is an unofficial desktop extension for note.com. It provides favorites, navigation, and optional Ollama-powered chat and creator evaluation.
+
+Version 0.1.8 adds local settings file export and import. Open the extension’s home page, choose “設定の移行”, and click “設定をファイルに保存” to download the saved settings as UTF-8 JSON with two-space indentation. Use “設定をファイルから読み込み” to select the file and confirm the import. “設定の書き出し” displays compact JSON for copying. Both formats use the same settings schema and import validation.
+
+Testing settings export and import requires neither a note account nor an Ollama connection. The JSON can contain the saved Ollama connection settings and system prompt. It excludes conversation history. The file handling stays local. Browser permissions are unchanged.
+
+Build and test from the supplied source with Node.js 22 or later and PowerShell: ./scripts/package.ps1.

@@ -316,20 +316,22 @@
           <ul id="authors-allowed" class="author-list"></ul>
         </section>
         <section id="panel-transfer" aria-labelledby="transfer-heading" hidden>
-          <h2 id="transfer-heading">設定の書き出しと読み込み</h2>
+          <h2 id="transfer-heading">設定の移行</h2>
           <p>設定をJSON形式で別のブラウザや端末に持ち運べます。</p>
-          <div class="settings-actions">
+          <div class="settings-actions transfer-actions">
             <button id="export-settings" type="button" disabled>設定の書き出し</button>
             <button id="clear-settings-json" class="secondary" type="button" disabled>クリア</button>
+            <button id="save-settings-file" class="secondary settings-file-action" type="button" disabled>設定をファイルに保存</button>
           </div>
-          <p class="muted">保存済みの設定を書き出します。未保存の入力は含みません。</p>
           <label for="settings-json">設定JSON</label>
-          <textarea id="settings-json" rows="12" maxlength="1048576" spellcheck="false" autocomplete="off" aria-describedby="transfer-validation" placeholder="ここに設定JSONを貼り付けてください。書き出し時もここに表示されます。"></textarea>
-          <p id="transfer-validation" class="muted" role="status">設定JSONを入力してください。</p>
-          <div class="settings-actions">
+          <textarea id="settings-json" rows="6" maxlength="1048576" spellcheck="false" autocomplete="off" aria-describedby="transfer-validation" placeholder="ここに設定JSONを貼り付けてください。書き出し時もここに表示されます。"></textarea>
+          <div class="settings-actions transfer-actions">
             <button id="copy-settings" class="secondary" type="button" disabled>コピー</button>
             <button id="import-settings" type="button" disabled>設定の読み込み</button>
+            <button id="load-settings-file" class="secondary settings-file-action" type="button" disabled>設定をファイルから読み込み</button>
+            <input id="settings-file" type="file" accept=".json,.txt,application/json,text/plain" hidden>
           </div>
+          <p id="transfer-validation" class="muted" role="status">設定JSONを入力してください。</p>
           <p id="transfer-status" class="muted" role="status" aria-live="polite"></p>
           <p class="muted">おしゃべりnote形式と、ひきこもりnote形式1～9を読み込めます。入力JSONに存在する対応項目だけを適用し、未対応項目は破棄します。会話履歴は含みません。ひきこもりnoteへの読み戻しは、そちらの対応版が必要です。</p>
         </section>

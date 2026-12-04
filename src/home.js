@@ -48,10 +48,12 @@
     try { if (state) { core.settingsToken(state); healthy = true; } } catch { /* 不正な保存値を正常な書き出しとして扱わない。 */ }
     const blocked = !healthy || busy || uncertain || copying;
     byId("export-settings").disabled = blocked;
+    byId("save-settings-file").disabled = blocked;
+    byId("load-settings-file").disabled = blocked;
     byId("import-settings").disabled = blocked || !parsedImport;
     byId("copy-settings").disabled = busy || copying || !text.trim();
     byId("clear-settings-json").disabled = busy || copying || !text.length;
-    byId("settings-json").disabled = busy && ["import", "export"].includes(pendingState);
+    byId("settings-json").disabled = busy && ["import", "export", "read-file"].includes(pendingState);
   }
   let state, selected = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : location.hash === "#activation-failed" ? "settings" : "chat", busy = false, uncertain = false, pendingState = false, dragTag = null, revision = 0;
   function clearFavoriteDrag() {
@@ -469,21 +471,34 @@
     transferControls();
     byId("settings-json").focus();
   };
-  byId("export-settings").onclick = async () => {
-    if (byId("export-settings").disabled) return;
-    if (byId("settings-json").value && !confirm("テキストエリアの内容を、保存済み設定のJSONで置き換えますか？")) return;
+  async function exportSettings(toFile = false) {
+    if (byId(toFile ? "save-settings-file" : "export-settings").disabled) return;
+    if (!toFile && byId("settings-json").value && !confirm("テキストエリアの内容を、保存済み設定のJSONで置き換えますか？")) return;
     busy = true; pendingState = "export"; controls();
     const before = revision;
     try {
       const saved = await platform.getState();
       if (before === revision) show(saved);
-      const json = core.exportSettings(before === revision ? saved : state);
+      const json = core.exportSettings(before === revision ? saved : state, { pretty: toFile });
       core.parseSettingsExport(json);
-      byId("settings-json").value = json;
-      byId("transfer-status").textContent = "JSONを表示しました。「コピー」またはテキストの選択でコピーして保存してください。";
+      if (toFile) {
+        const url = URL.createObjectURL(new Blob([json], { type: "application/json;charset=utf-8" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "oshaberi-note-settings.json";
+        document.body.append(link);
+        try { link.click(); }
+        finally { link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
+        byId("transfer-status").textContent = "設定ファイルのダウンロードを開始しました。";
+      } else {
+        byId("settings-json").value = json;
+        byId("transfer-status").textContent = "JSONを表示しました。「コピー」またはテキストの選択でコピーして保存してください。";
+      }
     } catch (error) { byId("transfer-status").textContent = `書き出せませんでした。${error.message}`; }
     finally { busy = false; pendingState = false; controls(); }
-  };
+  }
+  byId("export-settings").onclick = () => exportSettings();
+  byId("save-settings-file").onclick = () => exportSettings(true);
   byId("copy-settings").onclick = async () => {
     if (byId("copy-settings").disabled) return;
     copying = true; transferControls();
@@ -493,14 +508,37 @@
     } catch { byId("transfer-status").textContent = "コピーできませんでした。テキストエリアから手動でコピーしてください。"; }
     finally { copying = false; transferControls(); }
   };
-  byId("import-settings").onclick = () => {
+  function importSettings() {
     transferControls();
     if (byId("import-settings").disabled) return;
     const json = byId("settings-json").value, expectedToken = core.settingsToken(state);
     const incoming = core.parseSettingsExport(json, state);
     const warning = incoming.ollamaUrl !== state.ollamaUrl ? " 接続先が変わるため会話履歴と未送信入力を削除し、モデル選択・システムプロンプトも初期化します。" : incoming.ollamaSystemPrompt !== state.ollamaSystemPrompt ? " システムプロンプトが変わるため、会話履歴と未送信入力を削除します。" : "";
     if (!confirm(`入力JSONに存在する対応項目を適用します。未保存の設定入力は破棄します。${warning}読み込みますか？`)) return;
-    void perform(() => platform.importSettings({ json, expectedToken }), { kind: "import" });
+    return perform(() => platform.importSettings({ json, expectedToken }), { kind: "import" });
+  }
+  byId("import-settings").onclick = importSettings;
+  const settingsFile = byId("settings-file");
+  byId("load-settings-file").onclick = () => {
+    if (!byId("load-settings-file").disabled) settingsFile.click();
+  };
+  settingsFile.onchange = async () => {
+    const file = settingsFile.files?.[0];
+    settingsFile.value = "";
+    if (!file || byId("load-settings-file").disabled) return;
+    busy = true; pendingState = "read-file"; controls();
+    let text;
+    try {
+      const limit = byId("settings-json").maxLength;
+      // UTF-8のバイト数はUTF-16のコード単位数の最大3倍。BOMの3バイトも許容する。
+      if (file.size > limit * 3 + 3) throw new Error("設定JSONは1,048,576文字以内で入力してください。");
+      text = await file.text();
+      if (text.length > limit) throw new Error("設定JSONは1,048,576文字以内で入力してください。");
+    } catch (error) { byId("transfer-status").textContent = `ファイルを読み込めませんでした。${error.message}`; return; }
+    finally { busy = false; pendingState = false; controls(); }
+    byId("settings-json").value = text;
+    byId("settings-json").oninput();
+    return importSettings();
   };
   // 同じホーム内の貼り付け入口とAI回答入口で、ダイアログ実体と保存経路を共用する。
   globalThis.OshaberiNoteTagRegistration = Object.freeze({

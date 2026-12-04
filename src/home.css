@@ -46,6 +46,8 @@ input, #operation-mode, #theme, #favorite-group-display { width: 100%; max-width
 input[type="checkbox"] { width: auto; margin: 0; accent-color: var(--accent); }
 .check-option { display: flex; align-items: center; gap: 10px; margin: 20px 0 8px; }
 .settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.transfer-actions { margin-block: 12px; }
+.settings-file-action { margin-inline-start: auto; }
 #evaluation-articles { display: grid; gap: 8px; min-width: 0; margin: 16px 0; border: 1px solid var(--border); }
 .evaluation-article-row { display: grid; grid-template-columns: minmax(0, min(62%, 520px)) minmax(0, 1fr); align-items: center; gap: 4px 12px; }
 .evaluation-article-row span { overflow-wrap: anywhere; }
