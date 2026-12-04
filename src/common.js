@@ -373,7 +373,7 @@
     value.ollamaUrl = normalizeOllamaUrl(settings.ollamaUrl);
     value.ollamaModel = validateModel(settings.ollamaModel);
     value.ollamaSystemPrompt = validateSystemPrompt(settings.ollamaSystemPrompt === undefined ? "" : settings.ollamaSystemPrompt);
-    const json = JSON.stringify({ format: "oshaberi-note-settings", schemaVersion: 1, settings: value }, null, 2);
+    const json = JSON.stringify({ format: "oshaberi-note-settings", schemaVersion: 1, settings: value });
     if (json.length > 1048576) throw new Error("設定JSONは1,048,576文字以内で入力してください。");
     return json;
   }

@@ -91,7 +91,9 @@ test('システムプロンプトを自製JSONで往復し、省略時は保持�
   const f = backend(), core = f.context.OshaberiNote;
   await f.save({ ollamaSystemPrompt: 'system\n調査用' }); const state = await f.settings();
   const json = core.exportSettings(state); assert.equal(JSON.parse(json).settings.ollamaSystemPrompt, 'system\n調査用');
-  assert.equal(core.parseSettingsExport(json).ollamaSystemPrompt, 'system\n調査用');
+  const exported = JSON.parse(json);
+  assert.equal(json, JSON.stringify(exported));
+  for (const text of [json, JSON.stringify(exported, null, 2)]) assert.equal(core.parseSettingsExport(text).ollamaSystemPrompt, 'system\n調査用');
   assert.equal(core.parseSettingsExport(own({}), state).ollamaSystemPrompt, state.ollamaSystemPrompt);
   assert.equal(core.parseSettingsExport(legacy({ ollamaSystemPrompt: 'ignored' }), state).ollamaSystemPrompt, state.ollamaSystemPrompt);
   assert.equal(core.parseSettingsExport(own({ ollamaSystemPrompt: '' }), state).ollamaSystemPrompt, '');
