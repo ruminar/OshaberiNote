@@ -2,4 +2,6 @@ OshaberiNote is an unofficial extension for note.com. Version 0.1.9 fixes the pa
 
 Open the extension settings, enter ruminar as the example note username, and enable “有料記事を非表示”. Open https://note.com/rei_fujiwara_dev/n/n3f1265d9eee0 directly. For an author with no saved display rule, the paid article alert should appear. Dismiss it with “今回は何もしない”. This check works while signed out and does not require a purchase or an Ollama connection.
 
+With the same setting enabled, open https://note.com/contest/AI%E3%81%A7%E5%BA%83%E3%81%8C%E3%81%A3%E3%81%9F2026?f=popular. Paid article cards in the contest entries are hidden, and the sort controls and free entries are available.
+
 Browser permissions are unchanged. To build and test the Firefox package from the supplied source, run ./scripts/package.ps1 -Browser firefox in PowerShell with Node.js 22 or later.

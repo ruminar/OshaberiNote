@@ -1243,7 +1243,8 @@
       if (core.pageKind(url)?.type === "tag") return true;
       try {
         const page = new URL(url);
-        return page.origin === "https://note.com" && /^\/notes\/viewed\/?$/.test(page.pathname);
+        if (page.origin !== "https://note.com") return false;
+        return /^\/notes\/viewed\/?$/.test(page.pathname) || /^\/contest\/[^/]+\/?$/.test(page.pathname);
       } catch { return false; }
     }
     function isPaidMagazineCard(card, settings) {
