@@ -124,6 +124,13 @@ for (const paidEncounter of [true, false]) test(paidEncounter
     OshaberiNotePlatform: { subscribe() {}, load: async () => ({ enabled: true, ollamaModel: "sample", noteUserId: paidEncounter ? "" : "creator" }) },
     OshaberiNoteOllama: { withGeneration: task => task(async (url, model, messages, signal, onText, options) => {
       outputs.push(JSON.parse(messages[1].content));
+      if (options.format) {
+        const prompt = messages[0].content;
+        assert.match(prompt, /^簡潔に実況してください。/);
+        assert.match(prompt, /同じ反乱軍に所属する味方です。反乱軍は協力して帝国兵と戦います。/);
+        assert.match(prompt, /味方同士の対戦、勝ち負け、優劣は描写しない/);
+        assert.match(prompt, /帝国兵を何人倒したかを、今回の確定撃破数（defeated）どおりに/);
+      }
       return options.format ? '{"intro":"参上","narration":"戦闘","lines":["健在"]}' : "要約1\n要約2\n要約3";
     }) }
   });
@@ -131,6 +138,7 @@ for (const paidEncounter of [true, false]) test(paidEncounter
   load(context, "src/adventure-ui.js");
   const flush = () => new Promise(resolve => setImmediate(resolve));
   await flush();
+  by("story-prompt").value = "簡潔に実況してください。";
   assert.deepEqual(navigations, []);
   assert.ok(by("status").parentElement.parentElement.children.indexOf(by("status").parentElement)
     > by("main").parentElement.children.indexOf(by("main")));
@@ -155,6 +163,7 @@ for (const paidEncounter of [true, false]) test(paidEncounter
   assert.equal(outputs.length, 2);
   assert.equal(outputs[0].body, "本文");
   assert.equal(outputs[1].body, undefined);
+  assert.equal(outputs[1].defeated, 25);
   assert.match(by("battle").textContent, /ステージ 1 · 累計撃破数 25 · 生存 1人/);
   assert.doesNotMatch(by("battle").textContent, /戦死/);
   assert.equal(outputs[1].rows[0].alive, true);

@@ -176,7 +176,11 @@
     delete record.body;
   }
   async function narrate(record, result, send) {
-    const raw = await send(`${session.prompts.story}\nJSONで intro（話者名や引用符を付けない登場口上の本文）、narration（実況）、lines（表の順の台詞を並べた配列）を返してください。すべてゲーム内の架空の台詞です。数字と勝敗は変更しないでください。`, {
+    const prompt = `${session.prompts.story}
+戦闘表（rows）にいる全員は、同じ反乱軍に所属する味方です。反乱軍は協力して帝国兵と戦います。味方同士の対戦、勝ち負け、優劣は描写しないでください。
+戦闘実況では、反乱軍が力を合わせて帝国兵を何人倒したかを、今回の確定撃破数（defeated）どおりに伝えてください。この人数は反乱軍全体の戦果です。各人の撃破数を推測せず、撃破数が0の場合もその結果に沿って実況してください。
+JSONで intro（話者名や引用符を付けない登場口上の本文）、narration（実況）、lines（表の順の台詞を並べた配列）を返してください。すべてゲーム内の架空の台詞です。数字と勝敗は変更しないでください。`;
+    const raw = await send(prompt, {
       newcomer: record.name, article: record.title, summary: record.summary,
       defeated: result.defeated, stage: session.stage,
       rows: result.rows.map(row => ({ name: row.member.name, before: row.before, after: row.hp, alive: row.alive }))
