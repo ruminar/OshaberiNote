@@ -11,7 +11,7 @@
     story: "与えられた記事要約と確定済みの戦闘結果から、加入者の登場口上、短い戦闘実況、各人の短いセリフを作ってください。実在の人物の実際の発言・思想・人格を推測しないでください。"
   };
   const tabNames = ["main", "records", "settings"];
-  let settings, session, controller, collector, retry, selectedId;
+  let settings, session, controller, collector, retry, selectedId, openingCache;
   let draftChanged = false;
 
   function element(tag, value) {
@@ -96,6 +96,10 @@
     } else if (previousUrl !== url) {
       await api.tabs.update(tab.id, { url });
       collector.url = url;
+    } else if (kind === "profile" && session.stage === 0 && matches(tab.url, url) && !tab.pendingUrl) {
+      // キャッシュ利用後は取得用タブがプロフィールのままなので、次の冒険で最新記事を確認し直す。
+      await api.tabs.reload(tab.id);
+      await delay(signal);
     }
     const deadline = Date.now() + 15000;
     let reason = "取得用タブの表示を確認できませんでした。";
@@ -153,7 +157,11 @@
       ], bound, () => {}, { truncate: false, format });
     }));
   }
+  function summaryKey() {
+    return JSON.stringify([settings.ollamaUrl, settings.ollamaModel, session.prompts.summary]);
+  }
   async function summarize(record, send) {
+    const key = record.opening ? summaryKey() : undefined;
     const prompt = record.paid
       ? `${session.prompts.summary}\n与えられるのは無料公開部分のみです。購入後の内容を推測せず、この範囲を要約してください。`
       : session.prompts.summary;
@@ -162,6 +170,9 @@
     if (lines.length !== 3 || lines.some(line => line.length > 320)) throw new Error("3行要約の形式を確認できません。");
     record.summary = lines;
     record.summaryError = "";
+    if (record.opening && openingCache) {
+      openingCache.summary = { key, lines };
+    }
     delete record.body;
   }
   async function narrate(record, result, send) {
@@ -183,11 +194,11 @@
     session.end = reason;
     selectedId = undefined;
   }
-  async function encounterPaid(profile, candidate, entry, article, consent, signal) {
+  async function encounterPaid(profile, candidate, entry, article, opening, summary, consent, signal) {
     const record = {
       paid: true, name: profile.name, profileUrl: profile.authorUrl,
       avatar: candidate?.avatar || game.avatar(profile.avatarUrl),
-      title: article.title || entry.title, body: article.preview
+      title: article.title || entry.title, opening, summary, body: summary ? undefined : article.preview
     };
     session.paidEncounter = record;
     end("最新記事が課金記事でした。");
@@ -210,23 +221,33 @@
     const profile = await cachedPage(profileUrl, "profile", signal);
     const entry = game.latest(profile);
     if (!entry) { end("公開記事がありませんでした。"); return; }
-    status(`${profile.name}の最新記事を取得しています…`);
-    let article;
-    try {
-      article = await cachedPage(entry.url, "article", signal, entry);
-    } catch (error) {
-      if (!entry.paid || signal.aborted) throw error;
-      article = { paid: true };
+    const opening = session.stage === 0;
+    const listedPaid = entry.paid === true;
+    if (opening && (openingCache?.url !== entry.url || openingCache.listedPaid !== listedPaid)) openingCache = undefined;
+    const reused = opening && openingCache;
+    let article = reused?.article;
+    if (!article) {
+      status(`${profile.name}の最新記事を取得しています…`);
+      try {
+        article = await cachedPage(entry.url, "article", signal, entry);
+      } catch (error) {
+        if (!entry.paid || signal.aborted) throw error;
+        article = { paid: true };
+      }
+      session.pages.delete(entry.url);
+      if (opening && (!article.paid || article.preview)) openingCache = { url: entry.url, listedPaid, article };
     }
-    session.pages.delete(entry.url);
+    const cachedSummary = reused?.summary;
+    const summary = cachedSummary?.key === summaryKey() ? cachedSummary.lines : undefined;
     if (article.paid) {
-      await encounterPaid(profile, candidate, entry, article, consent, signal);
+      await encounterPaid(profile, candidate, entry, article, opening, summary, consent, signal);
       return;
     }
+    const count = reused ? entry.likeCount ?? article.count : article.count;
     const record = {
       id, name: profile.name, profileUrl, avatar: candidate?.avatar || game.avatar(profile.avatarUrl),
-      title: article.title, url: article.url, body: article.body, attack: article.bodyLength,
-      initialHp: article.count, hp: article.count, liked: article.liked, joinedStage: ++session.stage
+      title: article.title, url: article.url, opening, summary, body: summary ? undefined : article.body, attack: article.bodyLength,
+      initialHp: count, hp: count, liked: article.liked, joinedStage: ++session.stage
     };
     session.records.push(record);
     session.candidates = null;
@@ -240,11 +261,13 @@
     session.score += result.defeated;
     if (!result.rows.some(row => row.alive)) end("全員が力尽きた！");
     render();
-    status("記事の要約と戦闘演出を準備しています…");
+    status(summary ? "戦闘演出を準備しています…" : "記事の要約と戦闘演出を準備しています…");
     try {
       await withOllama(consent, signal, async send => {
-        try { await summarize(record, send); }
-        catch (error) { record.summaryError = error.message; }
+        if (!record.summary) {
+          try { await summarize(record, send); }
+          catch (error) { record.summaryError = error.message; }
+        }
         signal.throwIfAborted();
         await narrate(record, result, send);
       });

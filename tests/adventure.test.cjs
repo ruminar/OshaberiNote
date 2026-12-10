@@ -96,6 +96,7 @@ for (const paidEncounter of [true, false]) test(paidEncounter
       : { title: "仲間の記事", url: `${follower}/n/n234`, body: "仲間の本文", bodyLength: 600, count: 12 }]
   ]);
   const navigations = [];
+  const reads = [];
   let tab;
   const chrome = {
     runtime: { getManifest: () => ({}), sendMessage: async () => ({ ok: true, settings: { approvedUrl: "http://127.0.0.1:11434" } }) },
@@ -106,7 +107,9 @@ for (const paidEncounter of [true, false]) test(paidEncounter
       create: async options => { navigations.push(["create", options.url, options.active]); return (tab = { id: 5, status: "complete", url: options.url }); },
       get: async () => tab,
       update: async (id, { url }) => { navigations.push(["update", url]); tab.url = url; },
+      reload: async () => { navigations.push(["reload", tab.url]); },
       sendMessage: async (id, { url, paid }) => {
+        reads.push(url);
         if (url === article) assert.equal(by("status").textContent, "作者の最新記事を取得しています…");
         if (url === `${follower}/n/n234`) assert.equal(paid, paidEncounter);
         return { value: pages.get(url) };
@@ -182,4 +185,42 @@ for (const paidEncounter of [true, false]) test(paidEncounter
   assert.match(by("battle").textContent, /くっ、課金記事だ/);
   assert.doesNotMatch(by("battle").textContent, /健在/);
   assert.match(by("battle").textContent, /最新記事が課金記事/);
+
+  const latestFollower = `${follower}/n/n234`;
+  const summaries = title => outputs.filter(value => value.title === title && value.body).length;
+  by("start-form").fire("submit");
+  await flush();
+  assert.equal(reads.filter(url => url === article).length, 1);
+  assert.equal(summaries("最新記事"), 1);
+  assert.match(by("battle").textContent, /要約1要約2要約3/);
+  assert.equal(outputs.length, 4); // 起点の記事は再要約せず、戦闘演出だけを生成する。
+  by("explore").fire("click");
+  await flush();
+  by("candidates").querySelectorAll("input")[0].fire("change");
+  by("join").fire("click");
+  await flush();
+  assert.match(by("battle").textContent, /同じ道/);
+
+  by("user").value = "follower";
+  by("start-form").fire("submit");
+  await flush();
+  assert.equal(reads.filter(url => url === latestFollower).length, 2);
+  assert.equal(summaries("課金タイトル"), 2); // 仲間として遭遇した記事は次回用キャッシュに入れない。
+  by("start-form").fire("submit");
+  await flush();
+  assert.equal(reads.filter(url => url === latestFollower).length, 2);
+  assert.equal(summaries("課金タイトル"), 2);
+
+  by("summary-prompt").value = "変更した要約指示";
+  by("start-form").fire("submit");
+  await new Promise(resolve => setTimeout(resolve, 450));
+  assert.deepEqual(navigations.at(-1), ["reload", follower]);
+  assert.equal(reads.filter(url => url === latestFollower).length, 2);
+  assert.equal(summaries("課金タイトル"), 3);
+
+  by("user").value = "creator";
+  by("start-form").fire("submit");
+  await flush();
+  assert.equal(reads.filter(url => url === article).length, 2);
+  assert.equal(summaries("最新記事"), 2);
 });
