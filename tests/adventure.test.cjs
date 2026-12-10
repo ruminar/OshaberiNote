@@ -1,0 +1,157 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { documentFromHtml } = require("./helpers/dom.cjs");
+
+const origin = "https://note.com";
+const profile = `${origin}/creator`;
+const article = `${profile}/n/n123`;
+const follower = `${origin}/follower`;
+const display = value => JSON.parse(JSON.stringify(value));
+const load = (context, file) => vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context);
+
+function runtime(globals = {}) {
+  const context = vm.createContext({ URL, AbortController, AbortSignal, setTimeout, clearTimeout, ...globals });
+  for (const file of ["src/common.js", "src/articles.js", "src/site-evaluation-source.js", "src/adventure.js"]) load(context, file);
+  return context;
+}
+
+test("戦闘はHP順のダメージ・新規加入者のみ生存・初戦と0スキを処理する", () => {
+  const { battle } = runtime().OshaberiNoteAdventure;
+  const member = (id, hp, joinedStage = 1) => ({ id, hp, joinedStage, attack: 2500 });
+  const first = battle([member("a", 762), member("b", 21), member("c", 10)], 1, "a");
+  assert.deepEqual(display(first.rows.map(row => row.hp)), [758, 19, 9]);
+  assert.equal(first.defeated, 75);
+  assert.equal(battle([member("a", 2)], 1, "a").rows[0].hp, 1);
+  assert.equal(battle([member("a", 0)], 1, "a").defeated, 0);
+  const late = battle([member("old", 9), member("new", 22, 10)], 10, "new");
+  assert.equal(late.defeated, 5);
+  assert.deepEqual(display(late.rows.map(row => [row.member.id, row.hp, row.extra])), [["new", 0, 11], ["old", 0, 0]]);
+  assert.equal(battle([member("old", 20), member("new", 9, 10)], 10, "new").rows[0].extra, 0);
+});
+
+test("無料記事へ飛ばさず、日時で最新の有料記事を特定する", () => {
+  const { latest } = runtime().OshaberiNoteAdventure;
+  const paid = { paid: true, publishedAt: "2026-12-11" };
+  assert.equal(latest({ candidates: [{ pinned: true, publishedAt: "2026-12-01" }, paid] }), paid);
+  assert.equal(latest({ candidates: [], empty: true }), null);
+  assert.throws(() => latest({ candidates: [{ publishedAt: null }, paid] }), /公開日時/);
+});
+
+test("選択済みの作者も候補に含め、空の抽選と最大3件を扱う", () => {
+  const { sample } = runtime().OshaberiNoteAdventure;
+  assert.deepEqual(display(sample([1, 2, 3, 4], () => 0)), [1, 2, 3]);
+  assert.deepEqual(display(sample([1, 2], () => 0.99)), [2, 1]);
+  assert.deepEqual(display(sample([])), []);
+});
+
+test("課金記事の要約資料は可視の公式購入境界より前の本文だけを含む", () => {
+  const context = runtime();
+  const { readArticle } = context.OshaberiNoteAdventure;
+  const create = (body, footer) => documentFromHtml(
+    `<article id="note-article"><div data-note-key="n123"><h1></h1><div><a href="${profile}"></a><time></time></div>${body}${footer}</div></article>`
+  );
+  const win = { getComputedStyle: () => ({ visibility: "visible" }) };
+  const count = number => `<button aria-label="${number}スキ この記事にスキをつけたユーザーを見る"></button>`;
+  const paid = create("", '<div id="note-paywall"></div>');
+  assert.deepEqual(display(readArticle(paid, win, article, null)), { paid: true });
+  const doc = create('<div id="note-body" data-name="body"><p id="preview"></p><p id="secret" hidden></p></div>',
+    '<div id="note-paywall" class="note-paywall"><h2></h2></div><p id="after"></p>');
+  const body = doc.getElementById("note-body");
+  const boundary = doc.getElementById("note-paywall");
+  const heading = boundary.querySelector("h2");
+  heading.textContent = "ここから先は";
+  heading.getClientRects = () => [{}];
+  body.compareDocumentPosition = node => node === boundary ? 4 : 0;
+  doc.getElementById("preview").textContent = "あらすじ";
+  doc.getElementById("secret").textContent = "不可視の本文";
+  doc.getElementById("after").textContent = "境界の後ろの本文";
+  doc.querySelector("h1").textContent = "有料の記事";
+  doc.querySelector("a").textContent = "作者";
+  assert.deepEqual(display(readArticle(doc, win, article, null)), { paid: true, title: "有料の記事", preview: "あらすじ" });
+  body.compareDocumentPosition = () => 2;
+  assert.deepEqual(display(readArticle(doc, win, article, null)), { paid: true });
+  boundary.remove();
+  assert.deepEqual(display(readArticle(doc, win, article, null, true)), { paid: true });
+  const unknown = create(`<div id="note-body" data-name="body">${count(99)}</div>`, "");
+  assert.throws(() => readArticle(unknown, win, article, null), /スキ数を確認できません/);
+  assert.throws(() => readArticle(unknown, win, `${profile}/n/n987`, 10), /記事の表示/);
+});
+
+test("画面操作の際だけ専用タブを遷移させ、候補の先読みと二重加入を防ぐ", async () => {
+  const document = documentFromHtml(fs.readFileSync(path.join(__dirname, "../home.html"), "utf8"));
+  const by = id => document.getElementById(`adventure-${id}`);
+  const pages = new Map([
+    [profile, { authorUrl: profile, name: "作者", candidates: [{ url: article, likeCount: 10, publishedAt: "2026-12-11" }] }],
+    [article, { title: "最新記事", url: article, body: "本文", bodyLength: 2, count: 10 }],
+    [`${profile}/followers`, [{ id: "creator", url: profile, name: "起点" }, { id: "follower", url: follower, name: "候補" }]],
+    [follower, { authorUrl: follower, name: "候補", candidates: [{ title: "課金タイトル", url: `${follower}/n/n234`, paid: true, publishedAt: "2026-12-11" }] }],
+    [`${follower}/n/n234`, { paid: true, title: "課金タイトル", preview: "無料の冒頭だけ" }]
+  ]);
+  const navigations = [];
+  let tab;
+  const chrome = {
+    runtime: { getManifest: () => ({}), sendMessage: async () => ({ ok: true, settings: { approvedUrl: "http://127.0.0.1:11434" } }) },
+    permissions: { contains: async () => true },
+    storage: { local: { get: async () => ({}) } },
+    tabs: {
+      getCurrent: async () => ({ windowId: 2, index: 4 }),
+      create: async options => { navigations.push(["create", options.url, options.active]); return (tab = { id: 5, status: "complete", url: options.url }); },
+      get: async () => tab,
+      update: async (id, { url }) => { navigations.push(["update", url]); tab.url = url; },
+      sendMessage: async (id, { url, paid }) => {
+        if (url === `${follower}/n/n234`) assert.equal(paid, true);
+        return { value: pages.get(url) };
+      }
+    }
+  };
+  const outputs = [];
+  const context = runtime({
+    document, chrome, addEventListener() {},
+    OshaberiNotePlatform: { subscribe() {}, load: async () => ({ enabled: true, ollamaModel: "sample" }) },
+    OshaberiNoteOllama: { withGeneration: task => task(async (url, model, messages, signal, onText, options) => {
+      outputs.push(JSON.parse(messages[1].content));
+      return options.format ? '{"intro":"参上","narration":"戦闘","lines":["健在"]}' : "要約1\n要約2\n要約3";
+    }) }
+  });
+  vm.runInContext('Math.random = () => 0', context);
+  load(context, "src/adventure-ui.js");
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  await flush();
+  assert.deepEqual(navigations, []);
+  by("user").value = "creator";
+  by("start-form").fire("submit");
+  by("start-form").fire("submit");
+  await flush();
+  assert.deepEqual(navigations, [["create", profile, false], ["update", article]]);
+  assert.match(by("battle").textContent, /要約1要約2要約3/);
+  assert.equal(outputs.length, 2);
+  assert.equal(outputs[0].body, "本文");
+  assert.equal(outputs[1].body, undefined);
+  by("tab-records").fire("click");
+  assert.match(by("records").textContent, /最新記事/);
+  by("tab-main").fire("click");
+  by("explore").fire("click");
+  await flush();
+  assert.deepEqual(navigations.at(-1), ["update", `${profile}/followers`]);
+  assert.equal(navigations.length, 3);
+  by("candidates").querySelectorAll("input")[1].fire("change");
+  by("join").fire("click");
+  by("join").fire("click");
+  await flush();
+  assert.deepEqual(navigations.slice(-2), [["update", follower], ["update", `${follower}/n/n234`]]);
+  assert.equal(navigations.length, 5);
+  assert.equal(outputs.length, 3);
+  assert.deepEqual(outputs[2], { title: "課金タイトル", body: "無料の冒頭だけ" });
+  for (const view of [by("battle"), by("records")]) {
+    assert.match(view.textContent, /課金タイトル（課金記事）/);
+    assert.match(view.textContent, /無料公開部分の要約/);
+    assert.equal(view.querySelectorAll('[class="adventure-paid"]').length, 2);
+    assert.ok(!view.querySelectorAll("a").some(link => link.href === `${follower}/n/n234`));
+  }
+  assert.match(by("battle").textContent, /くっ、課金記事だ/);
+  assert.doesNotMatch(by("battle").textContent, /健在/);
+  assert.match(by("battle").textContent, /最新記事が課金記事/);
+});

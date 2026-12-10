@@ -187,7 +187,7 @@
     }
     return result;
   }
-  function extract(doc, win, url) {
+  function extract(doc, win, url, withBodyLength = false) {
     const address = page(url), article = doc.querySelector('article[id="note-article"]');
     const bodies = article?.querySelectorAll('[id="note-body"]');
     const visible = node => {
@@ -331,17 +331,22 @@
       }
       return { url, title: title.replace(/\s+/g, " ") || "（タイトル未取得）", author: author.replace(/\s+/g, " ") || (new URL(url).origin === "https://note.com" ? "（著者未取得）" : ""), creator, description: description.replace(/\s+/g, " ") };
     }
+    let plain = false;
     function walk(node) {
       if (node.nodeType === 3) { chunks.push(node.nodeValue); return; }
       if (node.nodeType !== 1 || excluded.has(node.tagName) || node.hasAttribute("data-oshaberi-note-owned") || !visible(node)) return;
       const file = attachment(node);
       if (file) {
-        chunks.push(`\n[ファイルダウンロード]\nファイル名：${file.filename}${file.size ? ` （${file.size}）` : ""}\nリンク先URL：${file.url}\n`);
+        if (!plain) chunks.push(`\n[ファイルダウンロード]\nファイル名：${file.filename}${file.size ? ` （${file.size}）` : ""}\nリンク先URL：${file.url}\n`);
         for (const caption of node.querySelectorAll("figcaption")) walk(caption);
         return;
       }
       const card = linkCard(node);
       if (card) {
+        if (plain) {
+          for (const caption of node.querySelectorAll("figcaption")) walk(caption);
+          return;
+        }
         if (card.addresses) {
           chunks.push("\n[リンクカード]\n");
           if (!card.addresses.length) chunks.push("URL：（未取得）\n");
@@ -357,7 +362,7 @@
       if (blocks.has(node.tagName)) chunks.push("\n");
       const linkStart = chunks.length;
       for (const child of node.childNodes) walk(child);
-      if (node.tagName === "A" && !node.hasAttribute("data-lightbox")) {
+      if (!plain && node.tagName === "A" && !node.hasAttribute("data-lightbox")) {
         const url = linkUrl(node.getAttribute("href")), text = chunks.slice(linkStart).join("").trim();
         // リンク文字列の位置にURLを添える。不可視テキスト・画像だけのリンクは対象外。
         if (url && text && text !== url) chunks.push(`（リンク先URL：${url}）`);
@@ -366,7 +371,12 @@
       if (blocks.has(node.tagName)) chunks.push("\n");
     }
     walk(bodies[0]);
-    return validate({ ...address, title: visibleText(headings[0]), author, body: chunks.join("").replace(/\n{3,}/g, "\n\n").trim() });
+    const result = validate({ ...address, title: visibleText(headings[0]), author, body: chunks.join("").replace(/\n{3,}/g, "\n\n").trim() });
+    if (!withBodyLength) return result;
+    chunks.length = 0;
+    plain = true;
+    walk(bodies[0]);
+    return { ...result, bodyLength: [...chunks.join("").replace(/\s/gu, "")].length };
   }
   globalThis.OshaberiNoteArticles = Object.freeze({ id, key, signalKey, requestSessionKey, actions, page, validate, fresh, read, bounded, display, request, extract, fingerprint, captureSummary, adjacentPage, adjacent });
 })();

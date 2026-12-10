@@ -20,6 +20,8 @@
   <script defer src="src/site-evaluation-source.js"></script>
   <script defer src="src/site-evaluation-ratings.js"></script>
   <script defer src="src/site-evaluation-ui.js"></script>
+  <script defer src="src/adventure.js"></script>
+  <script defer src="src/adventure-ui.js"></script>
 </head>
 <body>
   <main>
@@ -35,6 +37,7 @@
         <nav id="home-menu" aria-label="専用ホーム" hidden>
           <button type="button" id="nav-chat" aria-controls="panel-chat">おしゃべり</button>
           <button type="button" id="nav-evaluation" aria-controls="panel-evaluation">クリエイター能力鑑定</button>
+          <button type="button" id="nav-adventure" aria-controls="panel-adventure">冒険に出る</button>
           <button type="button" id="nav-tags" aria-controls="panel-tags">お気に入り</button>
           <button type="button" id="nav-discovery" aria-controls="panel-discovery">タグ登録支援</button>
           <button type="button" id="nav-authors" aria-controls="panel-authors">ユーザーの表示管理</button>
@@ -50,6 +53,45 @@
         </div>
       </aside>
       <div class="home-content">
+        <section id="panel-adventure" aria-labelledby="adventure-heading" hidden>
+          <h2 id="adventure-heading">冒険に出る</h2>
+          <div class="chat-tabs" role="tablist" aria-label="冒険">
+            <button id="adventure-tab-main" type="button" role="tab" aria-controls="adventure-main">メイン画面</button>
+            <button id="adventure-tab-records" type="button" role="tab" aria-controls="adventure-records">闘いの記録</button>
+            <button id="adventure-tab-settings" type="button" role="tab" aria-controls="adventure-settings">設定画面</button>
+          </div>
+          <p id="adventure-status" role="status"></p>
+          <button type="button" id="adventure-stop" class="secondary" hidden>中止</button>
+          <div id="adventure-main" role="tabpanel" aria-labelledby="adventure-tab-main">
+            <form id="adventure-start-form">
+              <label for="adventure-user">起点となるnoteユーザーID または プロフィールURL</label>
+              <input id="adventure-user" type="text" placeholder="https://note.com/ruminar" required>
+              <p class="muted">選んだ作者の最新記事を開き、公開本文を設定済みのOllamaへ送って要約します。</p>
+              <button id="adventure-start" type="submit">冒険を開始</button>
+            </form>
+            <div id="adventure-battle" hidden></div>
+            <button type="button" id="adventure-explore" hidden>仲間候補を見る</button>
+            <fieldset id="adventure-choices" hidden>
+              <legend>次の仲間を選ぶ</legend>
+              <p class="muted">フォロワー一覧の初期表示から抽選しています。</p>
+              <div id="adventure-candidates"></div>
+              <button type="button" id="adventure-join" disabled>仲間を選んで進む</button>
+            </fieldset>
+            <button type="button" id="adventure-retry" hidden>失敗した取得を再試行</button>
+          </div>
+          <div id="adventure-records" role="tabpanel" aria-labelledby="adventure-tab-records" hidden></div>
+          <div id="adventure-settings" role="tabpanel" aria-labelledby="adventure-tab-settings" hidden>
+            <p class="muted">プロンプトの変更は次の冒険から反映します。</p>
+            <label for="adventure-summary-prompt">記事要約プロンプト</label>
+            <textarea id="adventure-summary-prompt" rows="5" maxlength="8000"></textarea>
+            <label for="adventure-story-prompt">戦闘演出プロンプト</label>
+            <textarea id="adventure-story-prompt" rows="5" maxlength="8000"></textarea>
+            <div class="settings-actions">
+              <button type="button" id="adventure-save">プロンプトを保存</button>
+              <button type="button" id="adventure-reset" class="secondary">初期値に戻す</button>
+            </div>
+          </div>
+        </section>
         <section id="panel-evaluation" aria-labelledby="evaluation-heading" hidden>
           <h2 id="evaluation-heading">クリエイター能力鑑定</h2>
           <label for="evaluation-target">プロフィールURL または ユーザーID</label>

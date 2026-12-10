@@ -61,7 +61,7 @@
     return { ...entry, publishedAt };
   }
 
-  function readProfile(doc, win, url) {
+  function readProfile(doc, win, url, adventure = false) {
     const authorUrl = profile(url);
     const canonicals = [...doc.querySelectorAll('link[rel="canonical"]')];
     if (canonicals.length !== 1 || profile(canonicals[0].href) !== authorUrl) throw new Error("プロフィールのURLと表示内容を確認できません。");
@@ -71,16 +71,20 @@
     if (headings.length !== 1 || !headings[0].textContent.trim()) throw new Error("公開プロフィールの表示名を確認できません。");
     const name = core.authorName(headings[0].textContent.trim());
     const main = doc.getElementById("main-content");
-    const hasArticleList = [...(main?.querySelectorAll("h2") ?? [])].some(node => visible(node) && node.textContent.trim() === "記事一覧") &&
+    const listHeading = [...(main?.querySelectorAll("h2") ?? [])].find(node => visible(node) && node.textContent.trim() === "記事一覧");
+    const hasArticleList = Boolean(listHeading) &&
       !main.querySelector('[data-oshaberi-note-author-hidden]');
     const candidates = new Map(), countsById = new Map(), paidIds = new Set();
-    for (const link of main?.querySelectorAll("a[href]") ?? []) {
-      if (!visible(link)) continue;
+    const articleList = adventure ? listHeading?.closest("section") : main;
+    for (const link of articleList?.querySelectorAll("a[href]") ?? []) {
+      if (!adventure && !visible(link)) continue;
+      if (adventure && link.closest('[data-oshaberi-note-owned], [aria-hidden="true"], [hidden]')) continue;
       let address;
       try { address = articleFor(link.href, authorUrl); } catch { continue; }
       const card = articleCard(link);
-      const title = (link.getAttribute("title") || link.getAttribute("aria-label") || link.textContent).trim();
-      if (!title || title.length > 500) continue;
+      const title = (link.getAttribute("title") || link.getAttribute("aria-label") || link.textContent ||
+        (adventure && card?.querySelector("h3")?.textContent) || "").trim();
+      if (!title || title.length > 500 || (adventure && (!card || !link.querySelector("h3") && !card.querySelector("h3")))) continue;
       if (card && globalThis.OshaberiNoteUi?.hasPaidArticleOffer?.(card)) paidIds.add(address.articleId);
       const pinned = Boolean(card && [...card.querySelectorAll("span, p")].some(node => visible(node) && node.textContent.trim() === "固定された記事"));
       const publishedAt = card ? publicationDate(card.querySelectorAll("time[datetime]")) : null;
@@ -88,13 +92,22 @@
       for (const count of cardLikeCounts(card, address.url)) counts.add(count);
       countsById.set(address.articleId, counts);
       const previous = candidates.get(address.articleId);
-      if (!previous || pinned || (!previous.pinned && publishedAt && !previous.publishedAt)) candidates.set(address.articleId, { ...address, title, pinned, publishedAt });
+      if (adventure ? !previous || (publishedAt && !previous.publishedAt) : !previous || pinned || (!previous.pinned && publishedAt && !previous.publishedAt)) {
+        candidates.set(address.articleId, { ...address, title, pinned, publishedAt });
+      }
       if (candidates.size === 60) break;
     }
     const entries = [...candidates.values()].map(item => {
       const counts = countsById.get(item.articleId);
-      return { ...item, likeCount: counts?.size === 1 ? [...counts][0] : null };
+      const entry = { ...item, likeCount: counts?.size === 1 ? [...counts][0] : null };
+      return adventure ? { ...entry, paid: paidIds.has(item.articleId) } : entry;
     });
+    if (adventure) {
+      const profileAside = headings[0].closest("aside");
+      const avatarUrl = profileAside?.querySelector('img[alt="プロフィール画像"]')?.src;
+      const empty = articleList && /^(?:まだ)?(?:記事|投稿)(?:が|は)ありません[。！!]*$/.test(articleList.textContent.replace(/^\s*記事一覧\s*/u, "").trim());
+      return { authorUrl, name, candidates: entries, avatarUrl, empty: Boolean(empty) };
+    }
     return { authorUrl, name, candidates: entries.sort((a, b) => Number(b.pinned) - Number(a.pinned)),
       postDates: hasArticleList ? entries.filter(item => !item.pinned && !paidIds.has(item.articleId)).map(item => item.publishedAt) : [] };
   }

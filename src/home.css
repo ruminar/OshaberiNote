@@ -71,6 +71,15 @@ input[type="checkbox"] { width: auto; margin: 0; accent-color: var(--accent); }
 .chat-tabs { gap: 4px; padding-bottom: 10px; border-bottom: 1px solid var(--divider); }
 .chat-tabs [role="tab"] { background: transparent; color: var(--accent); border-color: transparent; border-radius: 8px 8px 0 0; }
 .chat-tabs [aria-selected="true"] { background: var(--button-bg); color: var(--button-text); border-color: var(--accent); }
+#adventure-start-form, #adventure-choices, #adventure-explore, #adventure-retry, #adventure-battle { margin-block: 12px; }
+#adventure-settings textarea { display: block; width: 100%; margin-block-end: 16px; }
+.adventure-table { overflow-x: auto; }
+.adventure-table td:nth-child(3) { white-space: nowrap; }
+.adventure-avatar { position: relative; display: inline-grid; place-items: center; inline-size: 2rem; block-size: 2rem; flex: none; border: 1px solid var(--border); border-radius: 50%; overflow: hidden; vertical-align: middle; margin-inline-end: 8px; }
+.adventure-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.adventure-choice { display: flex; align-items: center; gap: 8px; padding-block: 6px; cursor: pointer; overflow-wrap: anywhere; }
+.adventure-record { padding-block: 12px; border-bottom: 1px solid var(--border); }
+#panel-adventure .adventure-paid { color: light-dark(#a9192f, #ff9c9f); }
 #evaluation-tabs [role="tab"] { padding-inline: 12px; }
 button, a { font: inherit; }
 button { cursor: pointer; background: var(--button-bg); color: var(--button-text); border: 1px solid var(--accent); border-radius: 8px; padding: 10px 18px; }
