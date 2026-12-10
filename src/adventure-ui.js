@@ -224,10 +224,10 @@ JSONで intro（話者名や引用符を付けない登場口上の本文）、n
     const id = globalThis.OshaberiNote.authorId(profileUrl);
     const previous = session.records.find(record => record.id === id);
     if (previous) {
-      const { profileUrl, title, url, summary } = previous;
+      const { profileUrl, title, url, summary, liked } = previous;
       session.repeatEncounter = {
         name: candidate?.name || previous.name, avatar: candidate?.avatar || previous.avatar,
-        profileUrl, title, url, summary
+        profileUrl, title, url, summary, liked
       };
       end("同じ道に戻ってしまった！");
       return;
@@ -262,7 +262,7 @@ JSONで intro（話者名や引用符を付けない登場口上の本文）、n
     const record = {
       id, name: profile.name, profileUrl, avatar: candidate?.avatar || game.avatar(profile.avatarUrl),
       title: article.title, url: article.url, opening, summary, body: summary ? undefined : article.body, attack: article.bodyLength,
-      initialHp: count, hp: count, liked: article.liked, joinedStage: ++session.stage
+      hpHistory: [count], hp: count, liked: article.liked, joinedStage: ++session.stage
     };
     session.records.push(record);
     session.candidates = null;
@@ -270,6 +270,7 @@ JSONで intro（話者名や引用符を付けない登場口上の本文）、n
     const result = game.battle(session.records.filter(item => !item.defeatedStage), session.stage, id);
     for (const row of result.rows) {
       row.member.hp = row.hp;
+      row.member.hpHistory.push(row.hp);
       if (!row.alive) row.member.defeatedStage = session.stage;
     }
     session.last = result;
@@ -329,6 +330,7 @@ JSONで intro（話者名や引用符を付けない登場口上の本文）、n
       name.className = "adventure-paid";
     } else {
       name.append(link(record.title, record.url));
+      if (record.liked === true) name.append(element("span", "(スキ済み)"));
     }
     container.append(name);
     if (!record.summary && !showSummaryStatus) return;
@@ -431,12 +433,9 @@ JSONで intro（話者名や引用符を付けない登場口上の本文）、n
     for (const record of session?.records ?? []) {
       const item = element("div");
       item.className = "adventure-record";
-      item.append(heading(record), element("p", `ステージ ${record.joinedStage} で加入 · 攻撃力 ${record.attack} · 耐久力 ${record.initialHp} → ${record.hp}${record.defeatedStage ? "（戦死）" : ""}`));
+      const hp = record.hpHistory.join(" → ");
+      item.append(heading(record), element("p", `ステージ ${record.joinedStage} で加入 · 攻撃力 ${record.attack} · 耐久力 ${hp}${record.defeatedStage ? "（戦死）" : ""}`));
       articleInfo(item, record);
-      const like = element("p");
-      like.textContent = `加入時のスキ ${record.initialHp}件 · ${record.liked === true ? "取得時にスキ済み · " : ""}`;
-      like.append(link("元記事でスキを確認", record.url));
-      item.append(like);
       area.append(item);
     }
     renderPaidEncounter(area);

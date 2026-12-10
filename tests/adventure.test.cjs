@@ -29,9 +29,15 @@ test("戦闘はHP順のダメージ・新規加入者のみ生存・初戦と0�
   assert.equal(zero.defeated, 25);
   assert.equal(zero.rows[0].alive, true);
   const late = battle([member("old", 9), member("new", 22, 10)], 10, "new");
-  assert.equal(late.defeated, 5);
+  assert.equal(late.defeated, 95);
   assert.deepEqual(display(late.rows.map(row => [row.member.id, row.hp, row.extra])), [["new", 0, 11], ["old", 0, 0]]);
   assert.equal(battle([member("old", 20), member("new", 9, 10)], 10, "new").rows[0].extra, 0);
+});
+
+test("撃破数の倍率は初戦の1.0倍から0.1ずつ増え、最後に切り捨てる", () => {
+  const { battle } = runtime().OshaberiNoteAdventure;
+  const party = [{ id: "a", hp: 100, joinedStage: 1, attack: 375 }];
+  assert.deepEqual([1, 2, 3, 4, 10].map(stage => battle(party, stage, "a").defeated), [3, 4, 4, 4, 7]);
 });
 
 test("無料記事へ飛ばさず、日時で最新の有料記事を特定する", () => {
@@ -129,12 +135,12 @@ for (const paidEncounter of [true, false]) test(paidEncounter
   const by = id => document.getElementById(`adventure-${id}`);
   const pages = new Map([
     [profile, { authorUrl: profile, name: "作者", candidates: [{ url: article, likeCount: 0, publishedAt: "2026-12-11" }] }],
-    [article, { title: "最新記事", url: article, body: "本文", bodyLength: 2500, count: 0 }],
+    [article, { title: "最新記事", url: article, body: "本文", bodyLength: 2500, count: 0, liked: true }],
     [`${profile}/followers`, [{ id: "creator", url: profile, name: "起点" }, { id: "follower", url: follower, name: "候補" }]],
     [`${follower}/followers`, [{ id: "creator", url: profile, name: "現在の作者名" }]],
     [follower, { authorUrl: follower, name: "候補", candidates: [{ title: "仲間の記事", url: `${follower}/n/n234`, paid: paidEncounter, publishedAt: "2026-12-11" }] }],
     [`${follower}/n/n234`, paidEncounter ? { paid: true, title: "課金タイトル", preview: "無料の冒頭だけ" }
-      : { title: "仲間の記事", url: `${follower}/n/n234`, body: "仲間の本文", bodyLength: 600, count: 12 }]
+      : { title: "仲間の記事", url: `${follower}/n/n234`, body: "仲間の本文", bodyLength: 600, count: 12, liked: false }]
   ]);
   const navigations = [];
   const reads = [];
@@ -222,7 +228,11 @@ for (const paidEncounter of [true, false]) test(paidEncounter
   assert.doesNotMatch(by("battle").textContent, /戦死/);
   assert.equal(outputs[1].rows[0].alive, true);
   by("tab-records").fire("click");
-  assert.match(by("records").textContent, /最新記事/);
+  assert.match(by("records").textContent, /最新記事\(スキ済み\)/);
+  const articleLinks = by("records").querySelectorAll("a").filter(link => link.href === article);
+  assert.equal(articleLinks.length, 1);
+  assert.equal(articleLinks[0].textContent, "最新記事");
+  assert.doesNotMatch(by("records").textContent, /加入時のスキ|元記事でスキを確認/);
   by("tab-main").fire("click");
   by("explore").fire("click");
   await flush();
@@ -238,9 +248,14 @@ for (const paidEncounter of [true, false]) test(paidEncounter
     assert.equal(profileReads, 2);
     assert.equal(articleReads, 2);
     assert.equal(followerArticleReads, 6);
-    assert.match(by("battle").textContent, /ステージ 2 · 累計撃破数 28 · 生存 1人/);
+    assert.match(by("battle").textContent, /ステージ 2 · 累計撃破数 31 · 生存 1人/);
+    assert.match(by("battle").textContent, /この戦闘の撃破数 6/);
+    assert.equal(outputs.at(-1).defeated, 6);
     assert.match(by("battle").textContent, /0 → 0（戦死）/);
     assert.match(by("battle").textContent, /12 → 8/);
+    assert.match(by("records").textContent, /耐久力 0 → 0 → 0（戦死）/);
+    assert.match(by("records").textContent, /耐久力 12 → 8/);
+    assert.doesNotMatch(by("records").textContent, /仲間の記事\(スキ済み\)/);
     assert.doesNotMatch(by("battle").textContent, /冒険終了/);
     assert.equal(by("explore").hidden, false);
     by("explore").fire("click");
@@ -251,7 +266,7 @@ for (const paidEncounter of [true, false]) test(paidEncounter
     by("join").fire("click");
     await flush();
     assert.deepEqual([reads.length, outputs.length], before);
-    assert.match(by("battle").textContent, /現在の作者名（多重加入）最新記事要約1要約2要約3/);
+    assert.match(by("battle").textContent, /現在の作者名（多重加入）最新記事\(スキ済み\)要約1要約2要約3/);
     assert.doesNotMatch(by("battle").textContent, /仲間の記事|助太刀いたす/);
     assert.match(by("battle").textContent, /ここまでか……/);
     assert.match(by("battle").textContent, /くっ、また同じ道に戻ってしまった！/);
