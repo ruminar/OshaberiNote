@@ -85,12 +85,14 @@ test("課金記事の要約資料は可視の公式購入境界より前の本�
 for (const paidEncounter of [true, false]) test(paidEncounter
   ? "画面操作の際だけ専用タブを遷移させ、候補の先読みと二重加入を防ぐ"
   : "設定した自分のユーザーで始め、初期HPが0でも仲間を加えて冒険を続けられる", async () => {
-  const document = documentFromHtml(fs.readFileSync(path.join(__dirname, "../home.html"), "utf8"));
+  const html = fs.readFileSync(path.join(__dirname, "../home.html"), "utf8");
+  const document = documentFromHtml(html);
   const by = id => document.getElementById(`adventure-${id}`);
   const pages = new Map([
     [profile, { authorUrl: profile, name: "作者", candidates: [{ url: article, likeCount: 0, publishedAt: "2026-12-11" }] }],
     [article, { title: "最新記事", url: article, body: "本文", bodyLength: 2500, count: 0 }],
     [`${profile}/followers`, [{ id: "creator", url: profile, name: "起点" }, { id: "follower", url: follower, name: "候補" }]],
+    [`${follower}/followers`, [{ id: "creator", url: profile, name: "現在の作者名" }]],
     [follower, { authorUrl: follower, name: "候補", candidates: [{ title: "仲間の記事", url: `${follower}/n/n234`, paid: paidEncounter, publishedAt: "2026-12-11" }] }],
     [`${follower}/n/n234`, paidEncounter ? { paid: true, title: "課金タイトル", preview: "無料の冒頭だけ" }
       : { title: "仲間の記事", url: `${follower}/n/n234`, body: "仲間の本文", bodyLength: 600, count: 12 }]
@@ -147,6 +149,9 @@ for (const paidEncounter of [true, false]) test(paidEncounter
   await flush();
   assert.deepEqual(navigations, [["create", profile, false], ["update", article]]);
   assert.match(by("battle").textContent, /要約1要約2要約3/);
+  assert.match(html, /<form id="adventure-start-form">(?:(?!<\/form>)[\s\S])*LLMの生成によるゲーム内の演出メッセージ/);
+  assert.doesNotMatch(by("battle").textContent, /以下はゲーム内の架空の演出です/);
+  assert.match(by("battle").textContent, /帝国兵「反乱軍がいたぞー！ 皆のもの、かかれー！」作者「参上」戦闘/);
   assert.equal(outputs.length, 2);
   assert.equal(outputs[0].body, "本文");
   assert.equal(outputs[1].body, undefined);
@@ -172,6 +177,18 @@ for (const paidEncounter of [true, false]) test(paidEncounter
     assert.match(by("battle").textContent, /12 → 8/);
     assert.doesNotMatch(by("battle").textContent, /冒険終了/);
     assert.equal(by("explore").hidden, false);
+    by("explore").fire("click");
+    await flush();
+    assert.equal(reads.at(-1), `${follower}/followers`);
+    const before = [reads.length, outputs.length];
+    by("candidates").querySelector("input").fire("change");
+    by("join").fire("click");
+    await flush();
+    assert.deepEqual([reads.length, outputs.length], before);
+    assert.match(by("battle").textContent, /現在の作者名（多重加入）最新記事要約1要約2要約3/);
+    assert.doesNotMatch(by("battle").textContent, /仲間の記事|助太刀いたす/);
+    assert.match(by("battle").textContent, /ここまでか……/);
+    assert.match(by("battle").textContent, /くっ、また同じ道に戻ってしまった！/);
     return;
   }
   assert.equal(outputs.length, 3);

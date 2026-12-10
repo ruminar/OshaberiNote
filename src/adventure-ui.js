@@ -176,7 +176,7 @@
     delete record.body;
   }
   async function narrate(record, result, send) {
-    const raw = await send(`${session.prompts.story}\nJSONで intro（登場口上）、narration（実況）、lines（表の順の台詞を並べた配列）を返してください。すべてゲーム内の架空の台詞です。数字と勝敗は変更しないでください。`, {
+    const raw = await send(`${session.prompts.story}\nJSONで intro（話者名や引用符を付けない登場口上の本文）、narration（実況）、lines（表の順の台詞を並べた配列）を返してください。すべてゲーム内の架空の台詞です。数字と勝敗は変更しないでください。`, {
       newcomer: record.name, article: record.title, summary: record.summary,
       defeated: result.defeated, stage: session.stage,
       rows: result.rows.map(row => ({ name: row.member.name, before: row.before, after: row.hp, alive: row.alive }))
@@ -213,7 +213,13 @@
   }
   async function join(profileUrl, candidate, consent, signal) {
     const id = globalThis.OshaberiNote.authorId(profileUrl);
-    if (session.records.some(record => record.id === id)) {
+    const previous = session.records.find(record => record.id === id);
+    if (previous) {
+      const { profileUrl, title, url, summary } = previous;
+      session.repeatEncounter = {
+        name: candidate?.name || previous.name, avatar: candidate?.avatar || previous.avatar,
+        profileUrl, title, url, summary
+      };
       end("同じ道に戻ってしまった！");
       return;
     }
@@ -300,14 +306,14 @@
     }
   }
 
-  function heading(record) {
+  function heading(record, suffix = "") {
     const node = element("h3");
-    const name = link(record.name, record.profileUrl);
+    const name = link(record.name + suffix, record.profileUrl);
     if (record.paid) name.className = "adventure-paid";
     node.append(avatar(record.avatar, record.name), name);
     return node;
   }
-  function articleInfo(container, record) {
+  function articleInfo(container, record, showSummaryStatus = true) {
     const name = element("p");
     if (record.paid) {
       name.textContent = `${record.title}（課金記事）`;
@@ -316,6 +322,7 @@
       name.append(link(record.title, record.url));
     }
     container.append(name);
+    if (!record.summary && !showSummaryStatus) return;
     if (record.summary) {
       if (record.paid) container.append(element("p", "無料公開部分の要約"));
       const list = element("ul");
@@ -360,12 +367,20 @@
     renderPaidEncounter(area);
     if (session.last) {
       const { rows, story, defeated } = session.last;
-      const record = session.records.at(-1);
-      area.append(heading(record));
-      articleInfo(area, record);
-      area.append(element("p", "以下はゲーム内の架空の演出です。"));
-      area.append(element("p", story?.intro || `${record.name}が戦いに加わった！`));
-      area.append(element("p", story?.narration || "仲間たちは敵陣へ駆け込んだ。"));
+      if (session.repeatEncounter) {
+        area.append(heading(session.repeatEncounter, "（多重加入）"));
+        articleInfo(area, session.repeatEncounter, false);
+      } else {
+        const record = session.records.at(-1);
+        area.append(heading(record));
+        articleInfo(area, record);
+        area.append(element("p", "帝国兵「反乱軍がいたぞー！ 皆のもの、かかれー！」"));
+        const prefix = `${record.name}「`;
+        const intro = story?.intro.trim() || "助太刀いたす！";
+        const speech = intro.startsWith(prefix) && intro.endsWith("」") ? intro : `${prefix}${intro.replace(/^「|」$/g, "")}」`;
+        area.append(element("p", speech));
+        area.append(element("p", story?.narration || "仲間たちは敵陣へ駆け込んだ。"));
+      }
       area.append(element("p", `この戦闘の撃破数 ${defeated}`));
       const table = element("table");
       table.className = "evaluation-evidence-table";
@@ -378,12 +393,16 @@
         head.append(cell);
       }
       const body = element("tbody");
-      const regrets = ["くっ、課金記事だ！ ここまで来たのに……！", "無念……続きは課金の向こうか！", "あと一歩だったのに、課金の壁が……！"];
+      const regrets = session.repeatEncounter
+        ? ["くっ、また同じ道に戻ってしまった！", "無念……別の道を選んでいれば！", "ここまで来て引き返すことになるとは……！"]
+        : session.paidEncounter
+          ? ["くっ、課金記事だ！ ここまで来たのに……！", "無念……続きは課金の向こうか！", "あと一歩だったのに、課金の壁が……！"]
+          : null;
       let survivor = 0;
       rows.forEach((row, index) => {
         const line = element("tr");
         body.append(line);
-        const quote = session.paidEncounter && row.alive ? regrets[survivor++ % regrets.length]
+        const quote = regrets && row.alive ? regrets[survivor++ % regrets.length]
           : story?.lines[index] || (row.alive ? "まだ戦える！" : "ここまでか……");
         for (const value of [row.member.name, String(row.member.attack), `${row.before} → ${row.hp}${row.alive ? "" : "（戦死）"}`,
           quote]) line.append(element("td", value));
