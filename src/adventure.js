@@ -115,7 +115,9 @@
       if (icon && ["true", "false"].includes(button.getAttribute("aria-pressed"))) liked = button.getAttribute("aria-pressed") === "true";
     }
     const count = counts.size === 1 ? [...counts][0] : counts.size ? null : knownLikeCount;
-    if (!Number.isSafeInteger(count) || count < 0) throw new Error("記事のスキ数を確認できませんでした。");
+    if (!Number.isSafeInteger(count) || count < 0) {
+      throw Object.assign(new Error("記事のスキ数を確認できませんでした。"), { code: "LIKE_COUNT_PENDING" });
+    }
     return { ...articles.extract(doc, win, url, true), count, liked };
   }
 
@@ -126,17 +128,34 @@
         respond({ waiting: true });
         return false;
       }
+      if ((message.kind === "profile" || message.kind === "article") &&
+          ![...document.querySelectorAll("header a[href]")].some(anchor =>
+            globalThis.OshaberiNoteUi?.isOfficialHeaderLogo(anchor, message.url) && visible(anchor, window))) {
+        const page = message.kind === "profile" ? "公開プロフィール" : "記事ページ";
+        respond({ waiting: true, error: `${page}のヘッダーの表示を確認できませんでした。` });
+        return false;
+      }
       try {
         let value;
         if (message.kind === "profile") {
           value = source.readProfile(document, window, message.url, true);
-          latest(value);
+          const entry = latest(value);
+          if (entry && !entry.paid && entry.likeCount === null && !message.allowLikeFallback) {
+            respond({ likeCountPending: true, error: "記事一覧でスキ数の表示を待っています。" });
+            return false;
+          }
+        } else if (message.kind === "followers") {
+          value = followers(document, window, message.url);
+        } else if (message.kind === "article") {
+          const fallbackCount = message.allowLikeFallback ? message.likeCount : null;
+          value = readArticle(document, window, message.url, fallbackCount, message.paid === true);
+        } else {
+          return false;
         }
-        else if (message.kind === "followers") value = followers(document, window, message.url);
-        else if (message.kind === "article") value = readArticle(document, window, message.url, message.likeCount, message.paid === true);
-        else return false;
         respond({ value });
-      } catch (error) { respond({ error: error.message }); }
+      } catch (error) {
+        respond({ error: error.message, likeCountPending: error.code === "LIKE_COUNT_PENDING" });
+      }
       return false;
     });
   }

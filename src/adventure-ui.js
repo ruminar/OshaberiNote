@@ -102,6 +102,7 @@
       await delay(signal);
     }
     const deadline = Date.now() + 15000;
+    let likeCountDeadline;
     let reason = "取得用タブの表示を確認できませんでした。";
     do {
       signal.throwIfAborted();
@@ -112,10 +113,12 @@
       }
       if (current.status === "complete" && matches(current.url, url) && !current.pendingUrl) {
         const reply = await api.tabs.sendMessage(current.id, {
-          type: "adventure-read", url, kind, likeCount: entry?.likeCount, paid: entry?.paid
+          type: "adventure-read", url, kind, likeCount: entry?.likeCount, paid: entry?.paid,
+          allowLikeFallback: likeCountDeadline !== undefined && Date.now() >= likeCountDeadline
         }, { frameId: 0 }).catch(() => null);
         signal.throwIfAborted();
         if (reply?.value) return reply.value;
+        if (reply?.likeCountPending && likeCountDeadline === undefined) likeCountDeadline = Date.now() + 2000;
         if (reply?.error) reason = reply.error;
       }
       await delay(signal);
@@ -177,11 +180,13 @@
   }
   async function narrate(record, result, send) {
     const prompt = `${session.prompts.story}
-戦闘表（rows）にいる全員は、同じ反乱軍に所属する味方です。反乱軍は協力して帝国兵と戦います。味方同士の対戦、勝ち負け、優劣は描写しないでください。
-戦闘実況では、反乱軍が力を合わせて帝国兵を何人倒したかを、今回の確定撃破数（defeated）どおりに伝えてください。この人数は反乱軍全体の戦果です。各人の撃破数を推測せず、撃破数が0の場合もその結果に沿って実況してください。
+戦闘表の先頭にいる作者（leadName）とその仲間たちは、同じ反乱軍の味方で、協力して帝国兵と戦います。味方同士の対戦、勝ち負け、優劣は描写しないでください。
+戦闘実況の主役は leadName です。その表示名を文中に出し、必要に応じて仲間も rows にある表示名で呼んでください。参加者が1人のときは、その作者が単騎で戦う場面を描いてください。
+「反乱軍の面々は一致団結した」「激しい攻防の末」のような決まり文句を避け、今回の耐久力の変化や仲間の加入・生死に沿って、援護や前進など戦場での具体的な動きを短く描いてください。
+帝国兵を何人倒したかは、今回の確定撃破数（defeated）どおりに、味方全体の戦果として伝えてください。各人の撃破数を推測せず、撃破数が0の場合もその結果に沿って実況してください。
 JSONで intro（話者名や引用符を付けない登場口上の本文）、narration（実況）、lines（表の順の台詞を並べた配列）を返してください。すべてゲーム内の架空の台詞です。数字と勝敗は変更しないでください。`;
     const raw = await send(prompt, {
-      newcomer: record.name, article: record.title, summary: record.summary,
+      leadName: result.rows[0].member.name, newcomer: record.name, article: record.title, summary: record.summary,
       defeated: result.defeated, stage: session.stage,
       rows: result.rows.map(row => ({ name: row.member.name, before: row.before, after: row.hp, alive: row.alive }))
     }, "json");

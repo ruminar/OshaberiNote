@@ -82,6 +82,45 @@ test("課金記事の要約資料は可視の公式購入境界より前の本�
   assert.throws(() => readArticle(unknown, win, `${profile}/n/n987`, 10), /記事の表示/);
 });
 
+test("公式ヘッダーの表示前は読まず、表示後に遅れて入るスキ数を優先する", () => {
+  const doc = documentFromHtml(`<header><a href="${origin}/"></a></header>
+    <article id="note-article"><div data-note-key="n123"><h1></h1><div><a href="${profile}"></a><time></time></div>
+    <div id="note-body" data-name="body"></div></div></article>`);
+  const headerLink = doc.querySelector("header").querySelector("a");
+  const query = doc.querySelectorAll.bind(doc);
+  doc.querySelectorAll = selector => selector === "header a[href]" ? [headerLink] : query(selector);
+  doc.readyState = "complete";
+  doc.querySelector("h1").textContent = "記事";
+  doc.querySelectorAll("a")[1].textContent = "作者";
+  doc.getElementById("note-body").textContent = "本文";
+  const window = { getComputedStyle: () => ({ visibility: "visible" }) };
+  window.top = window;
+  let headerVisible = false;
+  headerLink.getClientRects = () => headerVisible ? [{}] : [];
+  const listeners = [];
+  const homeUrl = "chrome-extension://test/home.html";
+  runtime({
+    window, document: doc, location: new URL(article),
+    chrome: { runtime: { id: "test", getURL: () => homeUrl, onMessage: { addListener: fn => listeners.push(fn) } } },
+    OshaberiNoteUi: { isOfficialHeaderLogo: anchor => anchor === headerLink, hasPaidArticleOffer: () => false }
+  });
+  const read = allowLikeFallback => {
+    let response;
+    listeners.at(-1)({ type: "adventure-read", kind: "article", url: article, likeCount: 4, allowLikeFallback },
+      { id: "test", url: homeUrl }, reply => { response = reply; });
+    return response;
+  };
+  assert.match(read(true).error, /ヘッダーの表示/);
+  headerVisible = true;
+  assert.equal(read(false).likeCountPending, true);
+  assert.equal(read(true).value.count, 4);
+  const count = doc.createElement("button");
+  count.setAttribute("aria-label", "8スキ この記事にスキをつけたユーザーを見る");
+  doc.querySelector("article").append(count);
+  assert.equal(read(false).value.count, 8);
+  assert.equal(read(true).value.count, 8);
+});
+
 for (const paidEncounter of [true, false]) test(paidEncounter
   ? "画面操作の際だけ専用タブを遷移させ、候補の先読みと二重加入を防ぐ"
   : "設定した自分のユーザーで始め、初期HPが0でも仲間を加えて冒険を続けられる", async () => {
@@ -99,6 +138,8 @@ for (const paidEncounter of [true, false]) test(paidEncounter
   ]);
   const navigations = [];
   const reads = [];
+  let now = 0;
+  let profileReads = 0, articleReads = 0, followerArticleReads = 0;
   let tab;
   const chrome = {
     runtime: { getManifest: () => ({}), sendMessage: async () => ({ ok: true, settings: { approvedUrl: "http://127.0.0.1:11434" } }) },
@@ -110,27 +151,33 @@ for (const paidEncounter of [true, false]) test(paidEncounter
       get: async () => tab,
       update: async (id, { url }) => { navigations.push(["update", url]); tab.url = url; },
       reload: async () => { navigations.push(["reload", tab.url]); },
-      sendMessage: async (id, { url, paid }) => {
+      sendMessage: async (id, { url, paid, allowLikeFallback }) => {
         reads.push(url);
         if (url === article) assert.equal(by("status").textContent, "作者の最新記事を取得しています…");
         if (url === `${follower}/n/n234`) assert.equal(paid, paidEncounter);
+        if (!paidEncounter && url === profile && profileReads++ === 0) return { likeCountPending: true };
+        if (!paidEncounter && url === article && articleReads++ === 0) {
+          assert.equal(allowLikeFallback, false);
+          return { likeCountPending: true };
+        }
+        if (!paidEncounter && url === `${follower}/n/n234`) {
+          followerArticleReads++;
+          if (!allowLikeFallback) return { likeCountPending: true };
+        }
         return { value: pages.get(url) };
       }
     }
   };
   const outputs = [];
+  const storyPrompts = [];
   const context = runtime({
     document, chrome, addEventListener() {},
+    Date: class extends Date { static now() { return now; } },
+    setTimeout: (callback, duration) => { now += duration; queueMicrotask(callback); },
     OshaberiNotePlatform: { subscribe() {}, load: async () => ({ enabled: true, ollamaModel: "sample", noteUserId: paidEncounter ? "" : "creator" }) },
     OshaberiNoteOllama: { withGeneration: task => task(async (url, model, messages, signal, onText, options) => {
       outputs.push(JSON.parse(messages[1].content));
-      if (options.format) {
-        const prompt = messages[0].content;
-        assert.match(prompt, /^簡潔に実況してください。/);
-        assert.match(prompt, /同じ反乱軍に所属する味方です。反乱軍は協力して帝国兵と戦います。/);
-        assert.match(prompt, /味方同士の対戦、勝ち負け、優劣は描写しない/);
-        assert.match(prompt, /帝国兵を何人倒したかを、今回の確定撃破数（defeated）どおりに/);
-      }
+      if (options.format) storyPrompts.push(messages[0].content);
       return options.format ? '{"intro":"参上","narration":"戦闘","lines":["健在"]}' : "要約1\n要約2\n要約3";
     }) }
   });
@@ -164,6 +211,13 @@ for (const paidEncounter of [true, false]) test(paidEncounter
   assert.equal(outputs[0].body, "本文");
   assert.equal(outputs[1].body, undefined);
   assert.equal(outputs[1].defeated, 25);
+  assert.equal(outputs[1].leadName, outputs[1].rows[0].name);
+  assert.match(storyPrompts[0], /^簡潔に実況してください。/);
+  assert.match(storyPrompts[0], /戦闘表の先頭にいる作者（leadName）とその仲間たちは、同じ反乱軍の味方で、協力して帝国兵と戦います。/);
+  assert.match(storyPrompts[0], /その表示名を文中に出し/);
+  assert.match(storyPrompts[0], /その作者が単騎で戦う場面/);
+  assert.match(storyPrompts[0], /味方同士の対戦、勝ち負け、優劣は描写しない/);
+  assert.match(storyPrompts[0], /帝国兵を何人倒したかは、今回の確定撃破数（defeated）どおりに/);
   assert.match(by("battle").textContent, /ステージ 1 · 累計撃破数 25 · 生存 1人/);
   assert.doesNotMatch(by("battle").textContent, /戦死/);
   assert.equal(outputs[1].rows[0].alive, true);
@@ -181,6 +235,9 @@ for (const paidEncounter of [true, false]) test(paidEncounter
   assert.deepEqual(navigations.slice(-2), [["update", follower], ["update", `${follower}/n/n234`]]);
   assert.equal(navigations.length, 5);
   if (!paidEncounter) {
+    assert.equal(profileReads, 2);
+    assert.equal(articleReads, 2);
+    assert.equal(followerArticleReads, 6);
     assert.match(by("battle").textContent, /ステージ 2 · 累計撃破数 28 · 生存 1人/);
     assert.match(by("battle").textContent, /0 → 0（戦死）/);
     assert.match(by("battle").textContent, /12 → 8/);
@@ -239,7 +296,7 @@ for (const paidEncounter of [true, false]) test(paidEncounter
 
   by("summary-prompt").value = "変更した要約指示";
   by("start-form").fire("submit");
-  await new Promise(resolve => setTimeout(resolve, 450));
+  await flush();
   assert.deepEqual(navigations.at(-1), ["reload", follower]);
   assert.equal(reads.filter(url => url === latestFollower).length, 2);
   assert.equal(summaries("課金タイトル"), 3);
