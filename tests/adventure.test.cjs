@@ -22,10 +22,12 @@ test("戦闘はHP順のダメージ・新規加入者のみ生存・初戦と0�
   const { battle } = runtime().OshaberiNoteAdventure;
   const member = (id, hp, joinedStage = 1) => ({ id, hp, joinedStage, attack: 2500 });
   const first = battle([member("a", 762), member("b", 21), member("c", 10)], 1, "a");
-  assert.deepEqual(display(first.rows.map(row => row.hp)), [758, 19, 9]);
+  assert.deepEqual(display(first.rows.map(row => row.hp)), [762, 21, 10]);
   assert.equal(first.defeated, 75);
-  assert.equal(battle([member("a", 2)], 1, "a").rows[0].hp, 1);
-  assert.equal(battle([member("a", 0)], 1, "a").defeated, 0);
+  assert.equal(battle([member("a", 2)], 1, "a").rows[0].hp, 2);
+  const zero = battle([member("a", 0)], 1, "a");
+  assert.equal(zero.defeated, 25);
+  assert.equal(zero.rows[0].alive, true);
   const late = battle([member("old", 9), member("new", 22, 10)], 10, "new");
   assert.equal(late.defeated, 5);
   assert.deepEqual(display(late.rows.map(row => [row.member.id, row.hp, row.extra])), [["new", 0, 11], ["old", 0, 0]]);
@@ -80,15 +82,18 @@ test("課金記事の要約資料は可視の公式購入境界より前の本�
   assert.throws(() => readArticle(unknown, win, `${profile}/n/n987`, 10), /記事の表示/);
 });
 
-test("画面操作の際だけ専用タブを遷移させ、候補の先読みと二重加入を防ぐ", async () => {
+for (const paidEncounter of [true, false]) test(paidEncounter
+  ? "画面操作の際だけ専用タブを遷移させ、候補の先読みと二重加入を防ぐ"
+  : "設定した自分のユーザーで始め、初期HPが0でも仲間を加えて冒険を続けられる", async () => {
   const document = documentFromHtml(fs.readFileSync(path.join(__dirname, "../home.html"), "utf8"));
   const by = id => document.getElementById(`adventure-${id}`);
   const pages = new Map([
-    [profile, { authorUrl: profile, name: "作者", candidates: [{ url: article, likeCount: 10, publishedAt: "2026-12-11" }] }],
-    [article, { title: "最新記事", url: article, body: "本文", bodyLength: 2, count: 10 }],
+    [profile, { authorUrl: profile, name: "作者", candidates: [{ url: article, likeCount: 0, publishedAt: "2026-12-11" }] }],
+    [article, { title: "最新記事", url: article, body: "本文", bodyLength: 2500, count: 0 }],
     [`${profile}/followers`, [{ id: "creator", url: profile, name: "起点" }, { id: "follower", url: follower, name: "候補" }]],
-    [follower, { authorUrl: follower, name: "候補", candidates: [{ title: "課金タイトル", url: `${follower}/n/n234`, paid: true, publishedAt: "2026-12-11" }] }],
-    [`${follower}/n/n234`, { paid: true, title: "課金タイトル", preview: "無料の冒頭だけ" }]
+    [follower, { authorUrl: follower, name: "候補", candidates: [{ title: "仲間の記事", url: `${follower}/n/n234`, paid: paidEncounter, publishedAt: "2026-12-11" }] }],
+    [`${follower}/n/n234`, paidEncounter ? { paid: true, title: "課金タイトル", preview: "無料の冒頭だけ" }
+      : { title: "仲間の記事", url: `${follower}/n/n234`, body: "仲間の本文", bodyLength: 600, count: 12 }]
   ]);
   const navigations = [];
   let tab;
@@ -102,7 +107,8 @@ test("画面操作の際だけ専用タブを遷移させ、候補の先読み�
       get: async () => tab,
       update: async (id, { url }) => { navigations.push(["update", url]); tab.url = url; },
       sendMessage: async (id, { url, paid }) => {
-        if (url === `${follower}/n/n234`) assert.equal(paid, true);
+        if (url === article) assert.equal(by("status").textContent, "作者の最新記事を取得しています…");
+        if (url === `${follower}/n/n234`) assert.equal(paid, paidEncounter);
         return { value: pages.get(url) };
       }
     }
@@ -110,7 +116,7 @@ test("画面操作の際だけ専用タブを遷移させ、候補の先読み�
   const outputs = [];
   const context = runtime({
     document, chrome, addEventListener() {},
-    OshaberiNotePlatform: { subscribe() {}, load: async () => ({ enabled: true, ollamaModel: "sample" }) },
+    OshaberiNotePlatform: { subscribe() {}, load: async () => ({ enabled: true, ollamaModel: "sample", noteUserId: paidEncounter ? "" : "creator" }) },
     OshaberiNoteOllama: { withGeneration: task => task(async (url, model, messages, signal, onText, options) => {
       outputs.push(JSON.parse(messages[1].content));
       return options.format ? '{"intro":"参上","narration":"戦闘","lines":["健在"]}' : "要約1\n要約2\n要約3";
@@ -121,8 +127,19 @@ test("画面操作の際だけ専用タブを遷移させ、候補の先読み�
   const flush = () => new Promise(resolve => setImmediate(resolve));
   await flush();
   assert.deepEqual(navigations, []);
-  by("user").value = "creator";
-  by("start-form").fire("submit");
+  assert.ok(by("status").parentElement.parentElement.children.indexOf(by("status").parentElement)
+    > by("main").parentElement.children.indexOf(by("main")));
+  if (paidEncounter) {
+    by("start-self").fire("click");
+    assert.match(by("status").textContent, /自分のnoteユーザーIDを登録/);
+    assert.deepEqual(navigations, []);
+    by("user").value = "creator";
+    by("start-form").fire("submit");
+  } else {
+    by("user").value = "other";
+    by("start-self").fire("click");
+    assert.equal(by("user").value, "creator");
+  }
   by("start-form").fire("submit");
   await flush();
   assert.deepEqual(navigations, [["create", profile, false], ["update", article]]);
@@ -130,6 +147,9 @@ test("画面操作の際だけ専用タブを遷移させ、候補の先読み�
   assert.equal(outputs.length, 2);
   assert.equal(outputs[0].body, "本文");
   assert.equal(outputs[1].body, undefined);
+  assert.match(by("battle").textContent, /ステージ 1 · 累計撃破数 25 · 生存 1人/);
+  assert.doesNotMatch(by("battle").textContent, /戦死/);
+  assert.equal(outputs[1].rows[0].alive, true);
   by("tab-records").fire("click");
   assert.match(by("records").textContent, /最新記事/);
   by("tab-main").fire("click");
@@ -143,6 +163,14 @@ test("画面操作の際だけ専用タブを遷移させ、候補の先読み�
   await flush();
   assert.deepEqual(navigations.slice(-2), [["update", follower], ["update", `${follower}/n/n234`]]);
   assert.equal(navigations.length, 5);
+  if (!paidEncounter) {
+    assert.match(by("battle").textContent, /ステージ 2 · 累計撃破数 28 · 生存 1人/);
+    assert.match(by("battle").textContent, /0 → 0（戦死）/);
+    assert.match(by("battle").textContent, /12 → 8/);
+    assert.doesNotMatch(by("battle").textContent, /冒険終了/);
+    assert.equal(by("explore").hidden, false);
+    return;
+  }
   assert.equal(outputs.length, 3);
   assert.deepEqual(outputs[2], { title: "課金タイトル", body: "無料の冒頭だけ" });
   for (const view of [by("battle"), by("records")]) {

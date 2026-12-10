@@ -72,6 +72,10 @@ input[type="checkbox"] { width: auto; margin: 0; accent-color: var(--accent); }
 .chat-tabs [role="tab"] { background: transparent; color: var(--accent); border-color: transparent; border-radius: 8px 8px 0 0; }
 .chat-tabs [aria-selected="true"] { background: var(--button-bg); color: var(--button-text); border-color: var(--accent); }
 #adventure-start-form, #adventure-choices, #adventure-explore, #adventure-retry, #adventure-battle { margin-block: 12px; }
+.adventure-start-input { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.adventure-start-input input { flex: 1 1 16rem; min-width: 0; }
+.adventure-feedback { margin-block-start: 10px; }
+#adventure-status { min-block-size: 1.7em; margin-block: 4px 0; }
 #adventure-settings textarea { display: block; width: 100%; margin-block-end: 16px; }
 .adventure-table { overflow-x: auto; }
 .adventure-table td:nth-child(3) { white-space: nowrap; }

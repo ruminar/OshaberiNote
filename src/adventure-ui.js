@@ -168,7 +168,7 @@
     const raw = await send(`${session.prompts.story}\nJSONで intro（登場口上）、narration（実況）、lines（表の順の台詞を並べた配列）を返してください。すべてゲーム内の架空の台詞です。数字と勝敗は変更しないでください。`, {
       newcomer: record.name, article: record.title, summary: record.summary,
       defeated: result.defeated, stage: session.stage,
-      rows: result.rows.map(row => ({ name: row.member.name, before: row.before, after: row.hp }))
+      rows: result.rows.map(row => ({ name: row.member.name, before: row.before, after: row.hp, alive: row.alive }))
     }, "json");
     const value = JSON.parse(raw);
     if (typeof value?.intro !== "string" || typeof value.narration !== "string" ||
@@ -210,7 +210,7 @@
     const profile = await cachedPage(profileUrl, "profile", signal);
     const entry = game.latest(profile);
     if (!entry) { end("公開記事がありませんでした。"); return; }
-    status("最新記事を取得しています…");
+    status(`${profile.name}の最新記事を取得しています…`);
     let article;
     try {
       article = await cachedPage(entry.url, "article", signal, entry);
@@ -231,11 +231,14 @@
     session.records.push(record);
     session.candidates = null;
     selectedId = undefined;
-    const result = game.battle(session.records.filter(item => item.hp > 0 || item === record), session.stage, id);
-    for (const row of result.rows) row.member.hp = row.hp;
+    const result = game.battle(session.records.filter(item => !item.defeatedStage), session.stage, id);
+    for (const row of result.rows) {
+      row.member.hp = row.hp;
+      if (!row.alive) row.member.defeatedStage = session.stage;
+    }
     session.last = result;
     session.score += result.defeated;
-    if (!session.records.some(item => item.hp > 0)) end("全員が力尽きた！");
+    if (!result.rows.some(row => row.alive)) end("全員が力尽きた！");
     render();
     status("記事の要約と戦闘演出を準備しています…");
     try {
@@ -329,7 +332,7 @@
     area.replaceChildren();
     area.hidden = !session?.last && !session?.end;
     if (area.hidden) return;
-    const alive = session.records.filter(member => member.hp > 0).length;
+    const alive = session.records.filter(member => !member.defeatedStage).length;
     area.append(element("h3", `ステージ ${session.stage} · 累計撃破数 ${session.score} · 生存 ${alive}人`));
     renderPaidEncounter(area);
     if (session.last) {
@@ -357,9 +360,9 @@
       rows.forEach((row, index) => {
         const line = element("tr");
         body.append(line);
-        const quote = session.paidEncounter && row.hp ? regrets[survivor++ % regrets.length]
-          : story?.lines[index] || (row.hp ? "まだ戦える！" : "ここまでか……");
-        for (const value of [row.member.name, String(row.member.attack), `${row.before} → ${row.hp}${row.hp ? "" : "（戦死）"}`,
+        const quote = session.paidEncounter && row.alive ? regrets[survivor++ % regrets.length]
+          : story?.lines[index] || (row.alive ? "まだ戦える！" : "ここまでか……");
+        for (const value of [row.member.name, String(row.member.attack), `${row.before} → ${row.hp}${row.alive ? "" : "（戦死）"}`,
           quote]) line.append(element("td", value));
       });
       const wrapper = element("div");
@@ -377,7 +380,7 @@
     for (const record of session?.records ?? []) {
       const item = element("div");
       item.className = "adventure-record";
-      item.append(heading(record), element("p", `ステージ ${record.joinedStage} で加入 · 攻撃力 ${record.attack} · 耐久力 ${record.initialHp} → ${record.hp}${record.hp ? "" : "（戦死）"}`));
+      item.append(heading(record), element("p", `ステージ ${record.joinedStage} で加入 · 攻撃力 ${record.attack} · 耐久力 ${record.initialHp} → ${record.hp}${record.defeatedStage ? "（戦死）" : ""}`));
       articleInfo(item, record);
       const like = element("p");
       like.textContent = `加入時のスキ ${record.initialHp}件 · ${record.liked === true ? "取得時にスキ済み · " : ""}`;
@@ -391,6 +394,7 @@
     const available = Boolean(settings?.enabled) && !controller;
     byId("start-form").hidden = Boolean(session && !session.end && (session.stage || controller));
     byId("start").disabled = !available;
+    byId("start-self").disabled = !available;
     byId("user").disabled = !available;
     byId("stop").hidden = !controller;
     byId("explore").hidden = !session?.last || Boolean(session.end || session.candidates || retry);
@@ -421,17 +425,29 @@
     controls();
   }
 
-  byId("start-form").onsubmit = event => {
-    event.preventDefault();
+  function startAdventure(value) {
     if (controller || !settings?.enabled) return;
     let url;
-    try { url = game.profileUrl(byId("user").value); }
+    try { url = game.profileUrl(value); }
     catch (error) { status(error.message); return; }
     session = { records: [], pages: new Map(), stage: 0, score: 0, prompts: prompts() };
     selectedId = undefined;
     const consent = requestConsent();
     render();
     void run(signal => join(url, null, consent, signal));
+  }
+  byId("start-form").onsubmit = event => {
+    event.preventDefault();
+    startAdventure(byId("user").value);
+  };
+  byId("start-self").onclick = () => {
+    if (controller || !settings?.enabled) return;
+    if (!settings.noteUserId) {
+      status("「設定」で自分のnoteユーザーIDを登録してください。");
+      return;
+    }
+    byId("user").value = settings.noteUserId;
+    startAdventure(settings.noteUserId);
   };
   byId("explore").onclick = () => { if (session?.last && !session.end && !session.candidates) void run(explore); };
   byId("join").onclick = () => {

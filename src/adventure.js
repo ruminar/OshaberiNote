@@ -61,11 +61,12 @@
   }
 
   function battle(party, stage, joinedId) {
-    const alive = party.filter(member => member.hp > 0);
+    const firstBattle = stage === 1;
+    const alive = party.filter(member => firstBattle || member.hp > 0);
     const defeated = Math.floor(alive.reduce((sum, member) => sum + member.attack, 0) / (100 * stage));
     const ordered = [...party].sort((first, second) => second.hp - first.hp || first.joinedStage - second.joinedStage);
     const rows = ordered.map((member, index) => {
-      const damage = member.hp > 0 ? Math.min(member.hp, 2 ** (alive.length - index - 1) + stage - 1) : 0;
+      const damage = !firstBattle && member.hp > 0 ? Math.min(member.hp, 2 ** (alive.length - index - 1) + stage - 1) : 0;
       return { member, before: member.hp, hp: member.hp - damage, damage, extra: 0 };
     });
     const survivors = rows.filter(row => row.hp > 0);
@@ -74,6 +75,7 @@
       row.extra = Math.min(row.hp, row.damage);
       row.hp -= row.extra;
     }
+    for (const row of rows) row.alive = firstBattle || row.hp > 0;
     return { defeated, rows };
   }
 

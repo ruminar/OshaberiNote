@@ -60,12 +60,13 @@
             <button id="adventure-tab-records" type="button" role="tab" aria-controls="adventure-records">闘いの記録</button>
             <button id="adventure-tab-settings" type="button" role="tab" aria-controls="adventure-settings">設定画面</button>
           </div>
-          <p id="adventure-status" role="status"></p>
-          <button type="button" id="adventure-stop" class="secondary" hidden>中止</button>
           <div id="adventure-main" role="tabpanel" aria-labelledby="adventure-tab-main">
             <form id="adventure-start-form">
               <label for="adventure-user">起点となるnoteユーザーID または プロフィールURL</label>
-              <input id="adventure-user" type="text" placeholder="https://note.com/ruminar" required>
+              <div class="adventure-start-input">
+                <input id="adventure-user" type="text" placeholder="https://note.com/ruminar" required>
+                <button type="button" id="adventure-start-self" class="secondary">自分のユーザから始める</button>
+              </div>
               <p class="muted">選んだ作者の最新記事を開き、公開本文を設定済みのOllamaへ送って要約します。</p>
               <button id="adventure-start" type="submit">冒険を開始</button>
             </form>
@@ -90,6 +91,10 @@
               <button type="button" id="adventure-save">プロンプトを保存</button>
               <button type="button" id="adventure-reset" class="secondary">初期値に戻す</button>
             </div>
+          </div>
+          <div class="adventure-feedback">
+            <button type="button" id="adventure-stop" class="secondary" hidden>中止</button>
+            <p id="adventure-status" role="status"></p>
           </div>
         </section>
         <section id="panel-evaluation" aria-labelledby="evaluation-heading" hidden>
