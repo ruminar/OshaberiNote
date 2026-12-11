@@ -67,7 +67,8 @@
     const alive = party.filter(member => firstBattle || member.hp > 0);
     const totalAttack = alive.reduce((sum, member) => sum + member.attack, 0);
     // 基準は攻撃力100につき1体。初戦の1倍からステージごとに0.2ずつ増え、ステージ6で2倍。
-    const defeated = Math.floor(totalAttack * (stage + 4) / 500) * (hard ? 3 : 1);
+    const baseDefeated = Math.floor(totalAttack * (stage + 4) / 500);
+    const defeated = hard ? Math.floor(baseDefeated * 2.5) : baseDefeated;
     const ordered = [...party].sort((first, second) => second.hp - first.hp || first.joinedStage - second.joinedStage);
     const rows = ordered.map((member, index) => {
       const damage = !firstBattle && member.hp > 0
