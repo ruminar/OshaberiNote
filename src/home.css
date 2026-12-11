@@ -82,6 +82,8 @@ input[type="checkbox"] { width: auto; margin: 0; accent-color: var(--accent); }
 .adventure-avatar { position: relative; display: inline-grid; place-items: center; inline-size: 2rem; block-size: 2rem; flex: none; border: 1px solid var(--border); border-radius: 50%; overflow: hidden; vertical-align: middle; margin-inline-end: 8px; }
 .adventure-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .adventure-choice { display: flex; align-items: center; gap: 8px; padding-block: 6px; cursor: pointer; overflow-wrap: anywhere; }
+.adventure-choice input[type="radio"] { width: auto; margin: 0; padding: 0; flex: none; accent-color: var(--accent); }
+.adventure-choice .adventure-avatar { margin-inline-end: 0; }
 .adventure-record { padding-block: 12px; border-bottom: 1px solid var(--border); }
 #panel-adventure .adventure-paid { color: light-dark(#a9192f, #ff9c9f); }
 #evaluation-tabs [role="tab"] { padding-inline: 12px; }

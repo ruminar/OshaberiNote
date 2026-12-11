@@ -29,15 +29,16 @@ test("戦闘はHP順のダメージ・新規加入者のみ生存・初戦と0�
   assert.equal(zero.defeated, 25);
   assert.equal(zero.rows[0].alive, true);
   const late = battle([member("old", 9), member("new", 22, 10)], 10, "new");
-  assert.equal(late.defeated, 95);
+  assert.equal(late.defeated, 140);
   assert.deepEqual(display(late.rows.map(row => [row.member.id, row.hp, row.extra])), [["new", 0, 11], ["old", 0, 0]]);
   assert.equal(battle([member("old", 20), member("new", 9, 10)], 10, "new").rows[0].extra, 0);
 });
 
-test("撃破数の倍率は初戦の1.0倍から0.1ずつ増え、最後に切り捨てる", () => {
+test("撃破数の倍率は1.0倍から0.2ずつ増え、ステージ6で基準の2倍になり、最後に切り捨てる", () => {
   const { battle } = runtime().OshaberiNoteAdventure;
   const party = [{ id: "a", hp: 100, joinedStage: 1, attack: 375 }];
-  assert.deepEqual([1, 2, 3, 4, 10].map(stage => battle(party, stage, "a").defeated), [3, 4, 4, 4, 7]);
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 10].map(stage => battle(party, stage, "a").defeated), [3, 4, 5, 6, 6, 7, 10]);
+  assert.equal(battle([{ ...party[0], attack: 1000 }], 6, "a").defeated, 20);
 });
 
 test("無料記事へ飛ばさず、日時で最新の有料記事を特定する", () => {
@@ -248,9 +249,9 @@ for (const paidEncounter of [true, false]) test(paidEncounter
     assert.equal(profileReads, 2);
     assert.equal(articleReads, 2);
     assert.equal(followerArticleReads, 6);
-    assert.match(by("battle").textContent, /ステージ 2 · 累計撃破数 31 · 生存 1人/);
-    assert.match(by("battle").textContent, /この戦闘の撃破数 6/);
-    assert.equal(outputs.at(-1).defeated, 6);
+    assert.match(by("battle").textContent, /ステージ 2 · 累計撃破数 32 · 生存 1人/);
+    assert.match(by("battle").textContent, /この戦闘の撃破数 7/);
+    assert.equal(outputs.at(-1).defeated, 7);
     assert.match(by("battle").textContent, /0 → 0（戦死）/);
     assert.match(by("battle").textContent, /12 → 8/);
     assert.match(by("records").textContent, /耐久力 0 → 0 → 0（戦死）/);
