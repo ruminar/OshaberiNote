@@ -41,6 +41,18 @@ test("撃破数の倍率は1.0倍から0.2ずつ増え、ステージ6で基準�
   assert.equal(battle([{ ...party[0], attack: 1000 }], 6, "a").defeated, 20);
 });
 
+test("ハードでは通常ダメージと追加ダメージが2倍になり、初戦のダメージは0", () => {
+  const { battle } = runtime().OshaberiNoteAdventure;
+  const member = (id, hp, joinedStage) => ({ id, hp, joinedStage, attack: 1000 });
+  const first = battle([member("opening", 0, 1)], 1, "opening", true);
+  assert.equal(first.rows[0].damage, 0);
+  assert.equal(first.rows[0].alive, true);
+  const hard = battle([member("opening", 4, 1), member("newcomer", 20, 2)], 2, "newcomer", true);
+  const normal = battle([member("opening", 4, 1), member("newcomer", 20, 2)], 2, "newcomer");
+  assert.equal(hard.defeated, normal.defeated);
+  assert.deepEqual(display(hard.rows.map(row => [row.damage, row.extra, row.hp])), [[6, 6, 8], [4, 0, 0]]);
+});
+
 test("無料記事へ飛ばさず、日時で最新の有料記事を特定する", () => {
   const { latest } = runtime().OshaberiNoteAdventure;
   const paid = { paid: true, publishedAt: "2026-12-11" };
@@ -128,9 +140,10 @@ test("公式ヘッダーの表示前は読まず、表示後に遅れて入る�
   assert.equal(read(true).value.count, 8);
 });
 
-for (const paidEncounter of [true, false]) test(paidEncounter
+for (const [paidEncounter, hard] of [[true, false], [false, false], [false, true]]) test(paidEncounter
   ? "画面操作の際だけ専用タブを遷移させ、候補の先読みと二重加入を防ぐ"
-  : "設定した自分のユーザーで始め、初期HPが0でも仲間を加えて冒険を続けられる", async () => {
+  : hard ? "ハードを開始時に選び、実際の撃破数と3倍のスコアを別々に表示する"
+    : "設定した自分のユーザーで始め、初期HPが0でも仲間を加えて冒険を続けられる", async () => {
   const html = fs.readFileSync(path.join(__dirname, "../home.html"), "utf8");
   const document = documentFromHtml(html);
   const by = id => document.getElementById(`adventure-${id}`);
@@ -193,6 +206,8 @@ for (const paidEncounter of [true, false]) test(paidEncounter
   const flush = () => new Promise(resolve => setImmediate(resolve));
   await flush();
   by("story-prompt").value = "簡潔に実況してください。";
+  assert.equal(by("hard").checked, false);
+  by("hard").checked = hard;
   assert.deepEqual(navigations, []);
   assert.ok(by("status").parentElement.parentElement.children.indexOf(by("status").parentElement)
     > by("main").parentElement.children.indexOf(by("main")));
@@ -226,6 +241,12 @@ for (const paidEncounter of [true, false]) test(paidEncounter
   assert.match(storyPrompts[0], /味方同士の対戦、勝ち負け、優劣は描写しない/);
   assert.match(storyPrompts[0], /帝国兵を何人倒したかは、今回の確定撃破数（defeated）どおりに/);
   assert.match(by("battle").textContent, /ステージ 1 · 累計撃破数 25 · 生存 1人/);
+  if (hard) {
+    assert.match(by("battle").textContent, /生存 1人 \(HARD\)スコア 75/);
+    by("hard").checked = false;
+  } else {
+    assert.doesNotMatch(by("battle").textContent, /\(HARD\)|スコア/);
+  }
   assert.doesNotMatch(by("battle").textContent, /戦死/);
   assert.equal(outputs[1].rows[0].alive, true);
   by("tab-records").fire("click");
@@ -253,9 +274,11 @@ for (const paidEncounter of [true, false]) test(paidEncounter
     assert.match(by("battle").textContent, /この戦闘の撃破数 7/);
     assert.equal(outputs.at(-1).defeated, 7);
     assert.match(by("battle").textContent, /0 → 0（戦死）/);
-    assert.match(by("battle").textContent, /12 → 8/);
+    const newcomerHp = hard ? 4 : 8;
+    assert.match(by("battle").textContent, new RegExp(`12 → ${newcomerHp}`));
+    if (hard) assert.match(by("battle").textContent, /生存 1人 \(HARD\)スコア 96/);
     assert.match(by("records").textContent, /耐久力 0 → 0 → 0（戦死）/);
-    assert.match(by("records").textContent, /耐久力 12 → 8/);
+    assert.match(by("records").textContent, new RegExp(`耐久力 12 → ${newcomerHp}`));
     assert.doesNotMatch(by("records").textContent, /仲間の記事\(スキ済み\)/);
     assert.doesNotMatch(by("battle").textContent, /冒険終了/);
     assert.equal(by("explore").hidden, false);

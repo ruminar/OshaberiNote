@@ -267,14 +267,14 @@ JSONで intro（話者名や引用符を付けない登場口上の本文）、n
     session.records.push(record);
     session.candidates = null;
     selectedId = undefined;
-    const result = game.battle(session.records.filter(item => !item.defeatedStage), session.stage, id);
+    const result = game.battle(session.records.filter(item => !item.defeatedStage), session.stage, id, session.hard);
     for (const row of result.rows) {
       row.member.hp = row.hp;
       row.member.hpHistory.push(row.hp);
       if (!row.alive) row.member.defeatedStage = session.stage;
     }
     session.last = result;
-    session.score += result.defeated;
+    session.totalDefeated += result.defeated;
     if (!result.rows.some(row => row.alive)) end("全員が力尽きた！");
     render();
     status(summary ? "戦闘演出を準備しています…" : "記事の要約と戦闘演出を準備しています…");
@@ -374,7 +374,8 @@ JSONで intro（話者名や引用符を付けない登場口上の本文）、n
     area.hidden = !session?.last && !session?.end;
     if (area.hidden) return;
     const alive = session.records.filter(member => !member.defeatedStage).length;
-    area.append(element("h3", `ステージ ${session.stage} · 累計撃破数 ${session.score} · 生存 ${alive}人`));
+    area.append(element("h3", `ステージ ${session.stage} · 累計撃破数 ${session.totalDefeated} · 生存 ${alive}人${session.hard ? " (HARD)" : ""}`));
+    if (session.hard) area.append(element("p", `スコア ${session.totalDefeated * 3}`));
     renderPaidEncounter(area);
     if (session.last) {
       const { rows, story, defeated } = session.last;
@@ -446,6 +447,7 @@ JSONで intro（話者名や引用符を付けない登場口上の本文）、n
     byId("start").disabled = !available;
     byId("start-self").disabled = !available;
     byId("user").disabled = !available;
+    byId("hard").disabled = !available;
     byId("stop").hidden = !controller;
     byId("explore").hidden = !session?.last || Boolean(session.end || session.candidates || retry);
     byId("explore").disabled = !available;
@@ -480,7 +482,7 @@ JSONで intro（話者名や引用符を付けない登場口上の本文）、n
     let url;
     try { url = game.profileUrl(value); }
     catch (error) { status(error.message); return; }
-    session = { records: [], pages: new Map(), stage: 0, score: 0, prompts: prompts() };
+    session = { records: [], pages: new Map(), stage: 0, totalDefeated: 0, hard: byId("hard").checked, prompts: prompts() };
     selectedId = undefined;
     const consent = requestConsent();
     render();
