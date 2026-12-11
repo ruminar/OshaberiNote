@@ -55,7 +55,9 @@
     byId("clear-settings-json").disabled = busy || copying || !text.length;
     byId("settings-json").disabled = busy && ["import", "export", "read-file"].includes(pendingState);
   }
-  let state, selected = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : location.hash === "#activation-failed" ? "settings" : "chat", busy = false, uncertain = false, pendingState = false, dragTag = null, revision = 0;
+  const authorsLocation = /^#authors(?:\/([a-zA-Z0-9_]+))?$/.exec(location.hash);
+  const targetAuthorId = authorsLocation?.[1]?.toLowerCase();
+  let state, selected = authorsLocation ? "authors" : views.includes(location.hash.slice(1)) ? location.hash.slice(1) : location.hash === "#activation-failed" ? "settings" : "chat", busy = false, uncertain = false, pendingState = false, dragTag = null, revision = 0;
   function clearFavoriteDrag() {
     dragTag = null;
     for (const button of byId("edit-groups").querySelectorAll("button")) {
@@ -129,6 +131,8 @@
     byId("tag-discovery-clear").disabled = blocked || copyingPrompt;
     byId("tag-discovery-copy").disabled = blocked || copyingPrompt || !discovery || Boolean(state?.tagWarning);
     byId("nav-authors").disabled = !state;
+    byId("strict-user-block").disabled = blocked;
+    byId("strict-user-block").checked = state?.strictUserBlockEnabled === true;
     const authorBlocked = blocked || !state?.noteUserId || Boolean(state?.authorWarning);
     for (const id of ["authors-hidden", "authors-allowed"]) for (const button of byId(id).querySelectorAll("button")) {
       button.disabled = blocked || Boolean(state?.authorWarning) || (button.dataset.remove !== "true" && (authorBlocked || button.dataset.self === "true"));
@@ -200,7 +204,13 @@
         svg.setAttribute("stroke-linecap", "round"); svg.setAttribute("stroke-linejoin", "round");
         path.setAttribute("d", tag.type === "membership" ? core.membershipIconPath : core.bookIconPath); svg.append(path); name.prepend(svg);
       }
-      name.href = core.favoriteUrl(tag); name.setAttribute("target", "_self");
+      const url = core.favoriteUrl(tag);
+      if (tag?.type === "article" ? core.strictlyBlockedArticle(state, url) : core.strictlyBlockedAuthor(state, tag?.userId)) {
+        name.setAttribute("aria-disabled", "true");
+      } else {
+        name.href = url;
+        name.setAttribute("target", "_self");
+      }
       name.setAttribute("title", name.textContent); name.className = "tag-name"; row.append(name);
       const actions = document.createElement("div"); actions.className = "favorite-row-actions"; row.append(actions);
       function action(text, label, operation, edge = false) {
@@ -248,6 +258,7 @@
       expectedRevision: state.authorDisplayRevision, expectedSelf: state.noteUserId };
   }
   function renderAuthors() {
+    let targetRow;
     byId("authors-state").textContent = state.authorWarning || (!state.noteUserId
       ? "自分を対象外にするため、設定で自分のnoteユーザー名を登録してください。登録の解除は可能です。"
       : "");
@@ -258,6 +269,11 @@
       byId(`${id}-heading`).textContent = `${action === "hide" ? "非表示" : "表示を許可"}（${rules.length}件）`;
       for (const rule of rules) {
         const row = document.createElement("li"); row.className = "author-row";
+        if (targetAuthorId === rule.userId.toLowerCase()) {
+          row.setAttribute("data-author-target", "");
+          row.setAttribute("tabindex", "-1");
+          targetRow = row;
+        }
         const link = document.createElement("a"); link.href = core.profileUrl(rule.userId); link.textContent = core.authorLabel(rule); row.append(link);
         const self = core.isSelf(state, rule.userId);
         if (self) { const note = document.createElement("span"); note.textContent = "自分のため対象外"; row.append(note); }
@@ -272,6 +288,7 @@
       }
       if (!rules.length) { const empty = document.createElement("li"); empty.textContent = "登録はありません。"; list.append(empty); }
     }
+    return targetRow;
   }
   function show(value) {
     const firstLoad = !state;
@@ -291,7 +308,7 @@
       (byId("panel-tags").contains(active) || active === byId("nav-tags"))) ||
       (!core.usesFollowing(state) && active === byId("following")) ||
       (core.modeOf(state) !== "social" && active === byId("official-home"));
-    if (!core.usesTags(state) && ((firstLoad && !["#settings", "#authors"].includes(location.hash)) || selected === "tags")) selected = core.modeOf(state) === "severe" ? "intro" : "settings";
+    if (!core.usesTags(state) && ((firstLoad && !authorsLocation && location.hash !== "#settings") || selected === "tags")) selected = core.modeOf(state) === "severe" ? "intro" : "settings";
     if (core.modeOf(state) === "social" && selected === "intro") selected = "settings";
     if (core.usesTags(state) && selected === "intro") selected = "tags";
     for (const [field, id] of Object.entries(fields)) {
@@ -314,7 +331,14 @@
     const warning = state.tagWarning || (state.groupSelectionInvalid ? "保存済みの選択に異常があります。グループを選び直してください。" : "");
     byId("tag-warning").hidden = !warning; byId("tag-warning").textContent = warning;
     selectView(selected, hiddenFocus);
-    renderTags(); renderAuthors(); controls(); tagDialog?.update(state);
+    renderTags();
+    const authorRow = renderAuthors();
+    controls();
+    tagDialog?.update(state);
+    if (firstLoad && selected === "authors" && authorRow) {
+      authorRow.scrollIntoView?.({ block: "center" });
+      authorRow.focus({ preventScroll: true });
+    }
   }
   async function refresh() {
     if (busy) return;
@@ -392,6 +416,10 @@
     byId("favorite-destination").value = favoriteDestination; controls();
   };
   const clearFavoriteDialog = byId("clear-favorite-dialog");
+  byId("strict-user-block").onchange = event => {
+    const strictUserBlockEnabled = event.target.checked;
+    void perform(() => platform.save({ strictUserBlockEnabled }), { kind: "author" });
+  };
   byId("clear-favorite-cancel").onclick = () => clearFavoriteDialog.close();
   byId("clear-favorite-group").onclick = () => {
     if (byId("clear-favorite-group").disabled || clearFavoriteDialog.open) return;

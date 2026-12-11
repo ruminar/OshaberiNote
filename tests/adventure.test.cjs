@@ -360,3 +360,52 @@ for (const [paidEncounter, hard] of [[true, false], [false, false], [false, true
   assert.equal(reads.filter(url => url === article).length, 2);
   assert.equal(summaries("最新記事"), 2);
 });
+
+test("冒険は起点と抽選前・仲間確定時の完全ブロックを照合し、既存の戦績を維持する", async () => {
+  const document = documentFromHtml(fs.readFileSync(path.join(__dirname, "../home.html"), "utf8"));
+  const by = id => document.getElementById("adventure-" + id);
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const visits = [];
+  let tab, changed;
+  const rules = ids => ids.map(userId => ({ userId, displayName: "", action: "hide" }));
+  let current = { enabled: true, noteUserId: "me", strictUserBlockEnabled: true, authorDisplayRevision: 1, authorDisplayRules: rules(["friend", "creator"]) };
+  const update = ids => { current = { ...current, authorDisplayRevision: current.authorDisplayRevision + 1, authorDisplayRules: rules(ids) }; changed(current); };
+  const context = runtime({ document, addEventListener() {}, setTimeout: callback => queueMicrotask(callback),
+    chrome: { runtime: { getManifest: () => ({}) }, permissions: {}, storage: { local: { get: async () => ({}) } }, tabs: {
+      getCurrent: async () => ({ windowId: 2, index: 4 }),
+      create: async ({ url }) => { visits.push(url); return tab = { id: 5, status: "complete", url }; },
+      get: async () => tab, update: async (_, { url }) => { visits.push(url); tab.url = url; },
+      sendMessage: async (_, { kind }) => ({ value: kind === "followers" ? [
+        { id: "follower", url: follower, name: "候補" },
+        { id: "friend", url: "https://note.com/friend", name: "抽選対象外" }
+      ] : kind === "profile" ? { name: "起点の作者", authorUrl: profile, candidates: [{ url: article, publishedAt: "2026-12-11" }] } :
+        { title: "起点の記事", url: article, body: "本文", bodyLength: 1500, count: 12 } })
+    } },
+    OshaberiNotePlatform: { load: async () => current, subscribe: listener => { changed = listener; } }
+  });
+  load(context, "src/adventure-ui.js");
+  await flush();
+  by("user").value = profile;
+  by("start-form").fire("submit");
+  await flush();
+  assert.match(by("status").textContent, /完全ブロック/);
+  assert.deepEqual(visits, []);
+  update(["friend"]);
+  by("start-form").fire("submit");
+  await flush();
+  assert.match(by("battle").textContent, /ステージ 1 · 累計撃破数 15/);
+  by("explore").fire("click");
+  await flush();
+  assert.equal(by("candidates").querySelectorAll("input").length, 1);
+  assert.doesNotMatch(by("candidates").textContent, /抽選対象外/);
+  by("candidates").querySelector("input").fire("change");
+  update(["friend", "follower", "creator"]);
+  by("join").fire("click");
+  await flush();
+  assert.deepEqual(visits, [profile, article, profile + "/followers"]);
+  assert.match(by("battle").textContent, /この先に道はなかった/);
+  assert.match(by("battle").textContent, /ステージ 1 · 累計撃破数 15/);
+  assert.doesNotMatch(by("records").textContent, /起点の作者|起点の記事/);
+  update([]);
+  assert.match(by("records").textContent, /起点の記事/);
+});

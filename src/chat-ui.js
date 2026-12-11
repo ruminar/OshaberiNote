@@ -40,12 +40,17 @@
     } catch (error) { if (importedArticleToken === token) importedArticleToken = undefined; status(error.message); }
     finally { openingArticle = false; maybeSendArticle(); }
   }
+  function isBlockedArticle(articleId) {
+    const record = articleSnapshot?.articles?.find(item => item.articleId === articleId);
+    return core.strictlyBlockedArticle(settings, record?.url);
+  }
   function articleQueue() {
-    return articleSnapshot?.endpoint === settings?.ollamaUrl ? articleSnapshot.queue ?? [] : [];
+    return articleSnapshot?.endpoint === settings?.ollamaUrl ? (articleSnapshot.queue ?? []).filter(item => !isBlockedArticle(item.articleId)) : [];
   }
   const currentArticleContext = () => ({ epoch: state?.epoch, segmentId: state?.activeArticleSegmentId ?? null });
   function articleTargetLabel() {
     const target = state?.articleSegments?.[state?.activeArticleSegmentId];
+    if (target && isBlockedArticle(target.articleId)) return "現在の送信対象は完全ブロック中の作者の記事です。";
     const items = articleSnapshot?.endpoint === state?.endpoint && articleSnapshot?.conversation?.epoch === state?.epoch ? articleSnapshot.articles : [];
     return target ? `現在の送信対象：${items.find(item => item.articleId === target.articleId)?.title ?? target.articleId}（${target.articleId}）` : "対象記事が未選択です。過去の発言の記事タイトルから操作を選ぶか、記事ページから取り込んでください。";
   }
@@ -80,6 +85,7 @@
   }
 
   function articleReferenceNode(node, turn) {
+    if (isBlockedArticle(turn.articleId)) { node.textContent = "完全ブロック中の作者の記事"; return; }
     const epoch = state.epoch, valid = () => selectedAction === "article" && state?.epoch === epoch && state.turns.some(item => item.user === turn.user && item.articleId === turn.articleId && item.articleAction === turn.articleAction);
     const button = document.createElement("button"), suffix = document.createElement("span");
     button.type = "button"; button.className = "chat-article-reference"; button.textContent = `[&${turn.articleTitle}]`;
@@ -90,7 +96,7 @@
       if (!valid()) return;
       try {
         const info = await platform.article("info", { epoch, articleId: turn.articleId });
-        if (!valid()) return;
+        if (!valid() || core.strictlyBlockedArticle(settings, info.url)) return;
         articleReference = { ...info, epoch, valid };
         byId("chat-article-open").href = info.url;
         byId("chat-article-title").textContent = info.title; articleDialog.showModal(); controls();
@@ -101,7 +107,7 @@
   for (const action of Object.keys(articles.actions)) {
     byId(`chat-article-${action}`).onclick = () => {
       const reference = articleReference;
-      if (!reference?.valid() || byId(`chat-article-${action}`).disabled) return;
+      if (!reference?.valid() || core.strictlyBlockedArticle(settings, reference.url) || byId(`chat-article-${action}`).disabled) return;
       discardPendingArticle();
       articleDraftContext = undefined;
       pendingArticleRequest = { articleId: reference.articleId, articleAction: action, displayText: articles.display(reference, action) };
@@ -111,7 +117,7 @@
   }
   byId("chat-article-close").onclick = closeArticleDialog;
   byId("chat-article-open").onclick = event => {
-    if (!articleReference?.valid()) { event.preventDefault(); closeArticleDialog(); }
+    if (!articleReference?.valid() || core.strictlyBlockedArticle(settings, articleReference.url)) { event.preventDefault(); closeArticleDialog(); }
   };
   articleDialog.addEventListener("close", () => { articleReference = undefined; byId("chat-article-open").removeAttribute("href"); });
   byId("chat-input").addEventListener("input", () => {
@@ -555,7 +561,11 @@
     const next = core.readSettings(value);
     if (!settings || next.ollamaUrl !== settings.ollamaUrl || next.ollamaModel !== settings.ollamaModel || ((generation?.actionId ?? selectedAction) === "chat" && next.ollamaSystemPrompt !== settings.ollamaSystemPrompt) || !next.enabled) abort();
     if (settings && next.ollamaUrl !== settings.ollamaUrl) { ready = false; modelNames = []; drafts.clear(); pendingArticleRequest = undefined; byId("chat-input").value = ""; promptDirty = false; byId("system-prompt-status").textContent = ""; }
-    settings = next; renderModels(); controls();
+    const updateArticleVisibility = core.strictUserBlockActive(settings) || core.strictUserBlockActive(next);
+    settings = next;
+    if (articleReference && core.strictlyBlockedArticle(settings, articleReference.url)) closeArticleDialog();
+    if (updateArticleVisibility && selectedAction === "article" && state) render(state);
+    renderModels(); controls();
     byId("chat-endpoint").textContent = `接続先：${settings.ollamaUrl}`;
     if (document.activeElement !== byId("ollama-url")) byId("ollama-url").value = settings.ollamaUrl;
     if (!promptDirty) { byId("system-prompt").value = settings.ollamaSystemPrompt; promptBaseline = settings.ollamaSystemPrompt; }

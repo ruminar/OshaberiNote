@@ -228,6 +228,25 @@ test('要約の待ち行列はFIFOで共有し、同じ先頭を複数画面か�
  await complete(f,await start(f,tokens[2]),'C完了');assert.equal(Object.keys(f.articleData.current.requests).length,0);assert.deepEqual(f.articleData.current.conversation.turns.map(turn=>turn.status),['complete','interrupted','complete']);
 });
 
+test('完全ブロックした記事の取り込みと再利用を止め、他の待機要約を進める', async () => {
+  const f = await ready(), blocked = article('n111'), other = { ...article('n222'), url: 'https://note.com/other/n/n222' };
+  const deniedToken = await importArticle(f, blocked), allowedToken = await importArticle(f, other);
+  await f.save({ noteUserId: 'me', hidePaidArticles: true });
+  const state = f.context.OshaberiNote.readSettings(f.data[f.context.OshaberiNote.settingsKey]);
+  const owner = { userId: 'test', displayName: '作者', action: 'hide', expectedAction: null,
+    expectedRevision: state.authorDisplayRevision, expectedSelf: state.noteUserId };
+  f.context.chrome.tabs.get = async () => ({ url: blocked.url, windowId: 3, index: 4 });
+  await f.send({ type: 'current-author-operation', patch: { operation: owner, source: 'article', pageUrl: blocked.url } },
+    { id: 'test', url: blocked.url, frameId: 0, tab: { id: 7 } });
+  await f.save({ strictUserBlockEnabled: true });
+  const denied = { id: 'test', url: blocked.url, frameId: 0, tab: { id: 7 } };
+  await assert.rejects(f.send({ type: 'import-article', patch: { article: blocked, pageUrl: blocked.url } }, denied), /完全ブロック/);
+  await assert.rejects(start(f, deniedToken), /完全ブロック/);
+  const granted = await start(f, allowedToken);
+  assert.equal(granted.turns.at(-1).articleId, 'n222');
+  assert.ok(f.articleData.current.articles.some(item => item.articleId === 'n111'));
+});
+
 test('明示的な中止は実行中と全待機要約を同時に取り消し、保存失敗では取り消し前を維持する',async()=>{
  const f=await ready(),tokens=[];for(const id of ['n111','n222','n333'])tokens.push(await importArticle(f,article(id)));
  await start(f,tokens[0]);const before=structuredClone(f.articleData.current);f.fail=true;

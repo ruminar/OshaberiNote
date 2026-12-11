@@ -77,7 +77,7 @@ test("ダッシュボード設定を保存・復元し、全体OFF/ONと別タ�
   const f = controllerFixture({ enabled: true, noteUserId: "ruminar" });
   await f.controller.save({ dashboardDisabled: true }); assert.equal(f.rules.length, 4);
   await Promise.all([f.controller.save({ noteUserId: "other_user" }), f.controller.save({ enabled: false })]);
-  assert.deepEqual(f.value, { enabled: false, favoriteGroupDisplay: "normal", theme: "system", noteUserId: "other_user", dashboardDisabled: true, mode:'normal', ollamaUrl: "http://127.0.0.1:11434", ollamaModel: "", ollamaSystemPrompt: "", hideArticleRecommendations: false, hidePaidArticles: false, hideLikeCounts: false, keepNoteHeaderVisible: false, ...settingsData.groups() });
+  assert.deepEqual(f.value, { enabled: false, favoriteGroupDisplay: "normal", theme: "system", noteUserId: "other_user", dashboardDisabled: true, mode:'normal', ollamaUrl: "http://127.0.0.1:11434", ollamaModel: "", ollamaSystemPrompt: "", hideArticleRecommendations: false, hidePaidArticles: false, hideLikeCounts: false, keepNoteHeaderVisible: false, strictUserBlockEnabled: false, ...settingsData.groups() });
   assert.equal(f.rules.length, 0);
   const restart = controllerFixture(f.value); await restart.controller.getState(); assert.equal(restart.rules.length, 0);
   await restart.controller.save({ enabled: true }); assert.equal(restart.rules.length, 4);
@@ -101,7 +101,7 @@ test("DNR：ホームの文書だけ専用ページへ転送、事前取得も�
 });
 test("保存したユーザー名・OFFを再起動後も適用", async () => {
   const f = controllerFixture({ enabled: false, noteUserId: "ruminar" });
-  assert.deepEqual(plain(await f.controller.getState()), { enabled: false, favoriteGroupDisplay: "normal", theme: "system", noteUserId: "ruminar", dashboardDisabled: false, mode:'normal', ollamaUrl: "http://127.0.0.1:11434", ollamaModel: "", ollamaSystemPrompt: "", hideArticleRecommendations: false, hidePaidArticles: false, hideLikeCounts: false, keepNoteHeaderVisible: false, tagSchemaVersion: 2, tagGroups: [1,2,3,4].map(number=>({id:`group${number}`,name:"",tags:[]})), selectedTagGroupId:"group1", groupSelectionRevision:0, tagGroupsRevision:0, authorDisplayRules:[], authorDisplayRevision:0 });
+  assert.deepEqual(plain(await f.controller.getState()), { enabled: false, favoriteGroupDisplay: "normal", theme: "system", noteUserId: "ruminar", dashboardDisabled: false, mode:'normal', ollamaUrl: "http://127.0.0.1:11434", ollamaModel: "", ollamaSystemPrompt: "", hideArticleRecommendations: false, hidePaidArticles: false, hideLikeCounts: false, keepNoteHeaderVisible: false, strictUserBlockEnabled: false, tagSchemaVersion: 2, tagGroups: [1,2,3,4].map(number=>({id:`group${number}`,name:"",tags:[]})), selectedTagGroupId:"group1", groupSelectionRevision:0, tagGroupsRevision:0, authorDisplayRules:[], authorDisplayRevision:0 });
   assert.deepEqual(f.rules, []);
   await f.controller.save({ enabled: true });
   const restart = controllerFixture(f.value); await restart.controller.getState();
@@ -116,7 +116,7 @@ test("OFFはルール解除・保存の順に完了してから成功を返す",
 test("複数タブから同時保存してもON/OFFとユーザー名を上書きし合わない", async () => {
   const f = controllerFixture();
   await Promise.all([f.controller.save({ enabled: false }), f.controller.save({ noteUserId: "ruminar" })]);
-  assert.deepEqual(f.value, { enabled: false, favoriteGroupDisplay: "normal", theme: "system", noteUserId: "ruminar", dashboardDisabled: false, mode:'normal', ollamaUrl: "http://127.0.0.1:11434", ollamaModel: "", ollamaSystemPrompt: "", hideArticleRecommendations: false, hidePaidArticles: false, hideLikeCounts: false, keepNoteHeaderVisible: false, ...settingsData.groups(), authorDisplayRules: [], authorDisplayRevision: 0 });
+  assert.deepEqual(f.value, { enabled: false, favoriteGroupDisplay: "normal", theme: "system", noteUserId: "ruminar", dashboardDisabled: false, mode:'normal', ollamaUrl: "http://127.0.0.1:11434", ollamaModel: "", ollamaSystemPrompt: "", hideArticleRecommendations: false, hidePaidArticles: false, hideLikeCounts: false, keepNoteHeaderVisible: false, strictUserBlockEnabled: false, ...settingsData.groups(), authorDisplayRules: [], authorDisplayRevision: 0 });
   assert.deepEqual(f.rules, []);
 });
 test("転送更新失敗時は設定を保存せず、次の操作は再試行できる", async () => {
@@ -213,6 +213,23 @@ test("設定読込待ちでも親の先行準備とDOM監視を開始し、設�
  resolve();await flush();assert.equal(calls.at(-1)[0],'update');
 });
 
+test("非表示作者の指名記事検索は結果一覧の処理前に専用画面へ置き換える", async () => {
+  const stored = { enabled: true, noteUserId: "myself", authorDisplayRevision: 1, authorDisplayRules: [{ userId: "hidden_id", displayName: "作者", action: "hide" }] };
+  const url = "https://note.com/search?q=from%3A%40hidden_id+&context=note&mode=search&sort=new";
+  const updates = [];
+  const f = contentFixture(stored, { url, ui: { create: () => ({ update: (...args) => updates.push(args) }) } });
+  await flush();
+  f.tick();
+  assert.deepEqual(f.moves, [["replace", "chrome-extension://test/author-search.html#hidden_id"]]);
+  assert.deepEqual(updates, []);
+  const fromProfile = contentFixture(stored);
+  await flush();
+  assert.equal(fromProfile.click(url).stopped, true);
+  let canceled = false;
+  fromProfile.navigationEvents.get("navigate")({ cancelable: true, destination: { url }, preventDefault() { canceled = true; } });
+  assert.equal(canceled, true);
+  assert.deepEqual(fromProfile.moves, Array(2).fill(["assign", "chrome-extension://test/author-search.html#hidden_id"]));
+});
 test("noteロゴの通常クリックはSPA処理の前に専用ホームへ直行", async () => {
   const f = contentFixture(); await flush();
   const event = f.click();
@@ -440,14 +457,14 @@ test("アダプターは自拡張のhome.htmlだけを設定メッセージ送�
 });
 test("Manifest・専用HTMLの参照、権限と公開範囲が一致し、ホーム全体を隠さない", () => {
   const m = JSON.parse(source("manifest.json"));
-  assert.equal(m.manifest_version, 3); assert.equal(m.version, "0.1.10");
+  assert.equal(m.manifest_version, 3); assert.equal(m.version, "0.2.0");
   assert.deepEqual(m.permissions, ["storage", "declarativeNetRequestWithHostAccess"]);
   assert.deepEqual(m.host_permissions, ["https://note.com/*"]);
-  assert.deepEqual(m.web_accessible_resources, [{ resources: ["home.html"], matches: ["https://note.com/*"] }]);
+  assert.deepEqual(m.web_accessible_resources, [{ resources: ["home.html", "author-search.html"], matches: ["https://note.com/*"] }]);
   assert.equal(m.content_scripts[0].run_at, "document_start");
   assert.deepEqual(m.content_scripts[0].css, ["src/content.css", "src/tag-discovery.css"]);
   assert.equal(source("src/content.css").includes("> body"), false);
-  for (const file of [m.background.service_worker, ...m.content_scripts[0].js, ...m.content_scripts[0].css, ...Object.values(m.icons), "home.html"]) assert.ok(fs.existsSync(path.join(root, file)));
+  for (const file of [m.background.service_worker, ...m.content_scripts[0].js, ...m.content_scripts[0].css, ...Object.values(m.icons), "home.html", "author-search.html", "src/author-search.js"]) assert.ok(fs.existsSync(path.join(root, file)));
   for (const match of source("home.html").matchAll(/(?:src|href)="([^"]+)"/g)) {
     if (match[1].startsWith("#")) assert.ok(source("home.html").includes(`id="${match[1].slice(1)}"`));
     else if (!match[1].startsWith("https://")) assert.ok(fs.existsSync(path.join(root, match[1])));

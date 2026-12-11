@@ -86,15 +86,25 @@
     else if (Object.keys(localPatch).length) await api.storage.local.set(localPatch);
   }
 
+  function verifyArticleAuthor(settings, url) {
+    if (globalThis.OshaberiNote.strictlyBlockedArticle(settings, url)) {
+      throw Object.assign(new Error("この記事の作者は完全ブロックの対象です。"), { code: "INVALID_INPUT" });
+    }
+  }
   async function prepareArticleMessage(patch, state, settings) {
     const session = articles.read(await articleRaw(), state.endpoint);
     if (patch.requestToken && Object.hasOwn(session.requests, patch.requestToken)) {
-      if (Object.keys(session.requests)[0] !== patch.requestToken) throw Object.assign(new Error("先に登録された要約を待機しています。"), { code: "ARTICLE_QUEUE_WAIT" });
       const queued = session.requests[patch.requestToken], article = session.articles.find(item => item.articleId === queued.articleId);
+      verifyArticleAuthor(settings, article?.url);
+      const first = Object.entries(session.requests).find(([, item]) => !globalThis.OshaberiNote.strictlyBlockedArticle(settings,
+        session.articles.find(record => record.articleId === item.articleId)?.url));
+      if (first?.[0] !== patch.requestToken) throw Object.assign(new Error("先に登録された要約を待機しています。"), { code: "ARTICLE_QUEUE_WAIT" });
       if (queued.sourceHash && await articles.fingerprint(article) !== queued.sourceHash) throw Object.assign(new Error("待機中に記事本文が変更されたため、この要約依頼を取り消します。"), { code: "INVALID_INPUT" });
     }
     const message = articles.request(session, patch, state.epoch, state, settings);
-    if (message.articleAction === "summary") message.articleSourceHash = await articles.fingerprint(session.articles.find(item => item.articleId === message.articleId));
+    const article = session.articles.find(item => item.articleId === message.articleId);
+    verifyArticleAuthor(settings, article?.url);
+    if (message.articleAction === "summary") message.articleSourceHash = await articles.fingerprint(article);
     return message;
   }
   async function articleOperation(operation, patch = {}, sender) {
@@ -111,6 +121,7 @@
           address = articles.page(tab.url);
           if (articles.page(patch.pageUrl).url !== address.url || tab.pendingUrl && articles.page(tab.pendingUrl).url !== address.url) throw new Error();
         } catch { throw new Error("記事ページが変更されました。取り込み直してください。"); }
+        verifyArticleAuthor(settings, address.url);
         const article = articles.validate(patch.article);
         if (article.url !== address.url || article.articleId !== address.articleId) throw new Error("表示中の記事と取得した記事が一致しません。");
         const store = globalThis.OshaberiNoteChatState.readStore(await loadChat(), settings.ollamaUrl);
@@ -164,12 +175,14 @@
       if (operation === "request") {
         if (typeof patch.requestToken !== "string" || !Object.hasOwn(session.requests, patch.requestToken)) throw Object.assign(new Error("この記事の依頼は処理済みか無効です。自動再送は行いません。"), { code: "INVALID_INPUT" });
         const message = articles.request(session, { requestToken: patch.requestToken }, session.conversation?.epoch, session.conversation, settings);
+        verifyArticleAuthor(settings, session.articles.find(item => item.articleId === message.articleId)?.url);
         return { articleId: message.articleId, articleAction: message.articleAction, displayText: message.user, requestToken: patch.requestToken };
       }
       if (operation === "info") {
         if (patch.epoch !== session.conversation?.epoch) throw new Error("記事の会話が変更されました。");
         const article = session.articles.find(item => item.articleId === patch.articleId);
         if (!article) throw new Error("記事情報がありません。記事ページから取り込み直してください。");
+        verifyArticleAuthor(settings, article.url);
         return { articleId: article.articleId, title: article.title, url: article.url };
       }
       throw new Error("記事操作が不正です。");

@@ -1,6 +1,7 @@
 (() => {
   "use strict";
   const api = globalThis.browser ?? globalThis.chrome;
+  const core = globalThis.OshaberiNote;
   const game = globalThis.OshaberiNoteAdventure;
   const platform = globalThis.OshaberiNotePlatform;
   const ollama = globalThis.OshaberiNoteOllama;
@@ -13,6 +14,12 @@
   const tabNames = ["main", "records", "settings"];
   let settings, session, controller, collector, retry, selectedId, openingCache;
   let draftChanged = false;
+
+  const blockedName = "完全ブロック中のユーザ";
+  const noPath = "この先に道はなかった……";
+  const isBlocked = (profileUrl, value = settings) => core.strictlyBlockedAuthor(value, core.authorId(profileUrl));
+  const blockError = () => Object.assign(new Error("このユーザは完全ブロックの対象です。"), { code: "BLOCKED_AUTHOR" });
+  const latestSettings = async () => core.readSettings(await platform.load());
 
   function element(tag, value) {
     const node = document.createElement(tag);
@@ -168,6 +175,7 @@
     const prompt = record.paid
       ? `${session.prompts.summary}\n与えられるのは無料公開部分のみです。購入後の内容を推測せず、この範囲を要約してください。`
       : session.prompts.summary;
+    if (isBlocked(record.profileUrl)) throw blockError();
     const raw = await send(prompt, { title: record.title, body: record.body });
     const lines = raw.trim().split(/\r?\n/).map(line => line.trim()).filter(Boolean);
     if (lines.length !== 3 || lines.some(line => line.length > 320)) throw new Error("3行要約の形式を確認できません。");
@@ -179,6 +187,7 @@
     delete record.body;
   }
   async function narrate(record, result, send) {
+    if (result.rows.some(row => isBlocked(row.member.profileUrl))) return;
     const prompt = `${session.prompts.story}
 戦闘表の先頭にいる作者（leadName）とその仲間たちは、同じ反乱軍の味方で、協力して帝国兵と戦います。味方同士の対戦、勝ち負け、優劣は描写しないでください。
 戦闘実況の主役は leadName です。その表示名を文中に出し、必要に応じて仲間も rows にある表示名で呼んでください。参加者が1人のときは、その作者が単騎で戦う場面を描いてください。
@@ -221,7 +230,17 @@ JSONで intro（話者名や引用符を付けない登場口上の本文）、n
     }
   }
   async function join(profileUrl, candidate, consent, signal) {
-    const id = globalThis.OshaberiNote.authorId(profileUrl);
+    if (candidate) {
+      const latest = await latestSettings();
+      signal.throwIfAborted();
+      if (isBlocked(profileUrl, latest)) {
+        session.candidates = session.candidates.filter(item => !isBlocked(item.url, latest));
+        selectedId = undefined;
+        if (!session.candidates.length) end(noPath);
+        throw blockError();
+      }
+    }
+    const id = core.authorId(profileUrl);
     const previous = session.records.find(record => record.id === id);
     if (previous) {
       const { profileUrl, title, url, summary, liked } = previous;
@@ -234,6 +253,7 @@ JSONで intro（話者名や引用符を付けない登場口上の本文）、n
     }
     status("公開プロフィールを確認しています…");
     const profile = await cachedPage(profileUrl, "profile", signal);
+    if (isBlocked(profileUrl)) throw blockError();
     const entry = game.latest(profile);
     if (!entry) { end("公開記事がありませんでした。"); return; }
     const opening = session.stage === 0;
@@ -252,6 +272,7 @@ JSONで intro（話者名や引用符を付けない登場口上の本文）、n
       session.pages.delete(entry.url);
       if (opening && (!article.paid || article.preview)) openingCache = { url: entry.url, listedPaid, article };
     }
+    if (isBlocked(profileUrl)) throw blockError();
     const cachedSummary = reused?.summary;
     const summary = cachedSummary?.key === summaryKey() ? cachedSummary.lines : undefined;
     if (article.paid) {
@@ -293,10 +314,14 @@ JSONで intro（話者名や引用符を付けない登場口上の本文）、n
   }
   async function explore(signal) {
     const last = session.records.at(-1);
+    if (isBlocked(last.profileUrl)) { end(noPath); return; }
     status("公開フォロワー一覧を確認しています…");
     const records = await cachedPage(`${last.profileUrl}/followers`, "followers", signal);
-    if (!records.length) { end("この先に道はなかった……"); return; }
-    session.candidates = game.sample(records);
+    const latest = await latestSettings();
+    signal.throwIfAborted();
+    const available = records.filter(record => !isBlocked(record.url, latest));
+    if (!available.length) { end(noPath); return; }
+    session.candidates = game.sample(available);
   }
   async function run(task, retryable = true) {
     if (controller || !settings?.enabled) return;
@@ -308,7 +333,7 @@ JSONで intro（話者名や引用符を付けない登場口上の本文）、n
       await task(signal);
       status(signal.aborted ? "中止しました。" : "");
     } catch (error) {
-      if (retryable) retry = task;
+      if (retryable && error.code !== "BLOCKED_AUTHOR") retry = task;
       status(signal.aborted ? "中止しました。" : error.message);
     } finally {
       controller = null;
@@ -318,12 +343,14 @@ JSONで intro（話者名や引用符を付けない登場口上の本文）、n
 
   function heading(record, suffix = "") {
     const node = element("h3");
+    if (isBlocked(record.profileUrl)) { node.textContent = blockedName + suffix; return node; }
     const name = link(record.name + suffix, record.profileUrl);
     if (record.paid) name.className = "adventure-paid";
     node.append(avatar(record.avatar, record.name), name);
     return node;
   }
   function articleInfo(container, record, showSummaryStatus = true) {
+    if (isBlocked(record.profileUrl)) return;
     const name = element("p");
     if (record.paid) {
       name.textContent = `${record.title}（課金記事）`;
@@ -377,7 +404,8 @@ JSONで intro（話者名や引用符を付けない登場口上の本文）、n
     area.append(element("h3", `ステージ ${session.stage} · 累計撃破数 ${session.totalDefeated} · 生存 ${alive}人${session.hard ? " (HARD)" : ""}`));
     renderPaidEncounter(area);
     if (session.last) {
-      const { rows, story, defeated } = session.last;
+      const { rows, defeated } = session.last;
+      const story = rows.some(row => isBlocked(row.member.profileUrl)) ? null : session.last.story;
       if (session.repeatEncounter) {
         area.append(heading(session.repeatEncounter, "（多重加入）"));
         articleInfo(area, session.repeatEncounter, false);
@@ -386,7 +414,7 @@ JSONで intro（話者名や引用符を付けない登場口上の本文）、n
         area.append(heading(record));
         articleInfo(area, record);
         area.append(element("p", "帝国兵「反乱軍がいたぞー！ 皆のもの、かかれー！」"));
-        const prefix = `${record.name}「`;
+        const prefix = `${isBlocked(record.profileUrl) ? blockedName : record.name}「`;
         const intro = story?.intro.trim() || "助太刀いたす！";
         const speech = intro.startsWith(prefix) && intro.endsWith("」") ? intro : `${prefix}${intro.replace(/^「|」$/g, "")}」`;
         area.append(element("p", speech));
@@ -415,7 +443,8 @@ JSONで intro（話者名や引用符を付けない登場口上の本文）、n
         body.append(line);
         const quote = regrets && row.alive ? regrets[survivor++ % regrets.length]
           : story?.lines[index] || (row.alive ? "まだ戦える！" : "ここまでか……");
-        for (const value of [row.member.name, String(row.member.attack), `${row.before} → ${row.hp}${row.alive ? "" : "（戦死）"}`,
+        const name = isBlocked(row.member.profileUrl) ? blockedName : row.member.name;
+        for (const value of [name, String(row.member.attack), `${row.before} → ${row.hp}${row.alive ? "" : "（戦死）"}`,
           quote]) line.append(element("td", value));
       });
       const wrapper = element("div");
@@ -470,7 +499,8 @@ JSONで intro（話者名や引用符を付けない登場口上の本文）、n
       radio.name = "adventure-candidate";
       radio.checked = record.id === selectedId;
       radio.onchange = () => { selectedId = record.id; controls(); };
-      label.append(radio, avatar(record.avatar, record.name), element("span", record.name));
+      if (isBlocked(record.url)) label.append(radio, element("span", blockedName));
+      else label.append(radio, avatar(record.avatar, record.name), element("span", record.name));
       area.append(label);
     }
     controls();
@@ -481,11 +511,17 @@ JSONで intro（話者名や引用符を付けない登場口上の本文）、n
     let url;
     try { url = game.profileUrl(value); }
     catch (error) { status(error.message); return; }
-    session = { records: [], pages: new Map(), stage: 0, totalDefeated: 0, hard: byId("hard").checked, prompts: prompts() };
-    selectedId = undefined;
+    if (isBlocked(url)) { status(blockError().message); return; }
+    const next = { records: [], pages: new Map(), stage: 0, totalDefeated: 0, hard: byId("hard").checked, prompts: prompts() };
     const consent = requestConsent();
-    render();
-    void run(signal => join(url, null, consent, signal));
+    void run(async signal => {
+      if (isBlocked(url, await latestSettings())) throw blockError();
+      signal.throwIfAborted();
+      session = next;
+      selectedId = undefined;
+      render();
+      await join(url, null, consent, signal);
+    });
   }
   byId("start-form").onsubmit = event => {
     event.preventDefault();
@@ -531,10 +567,12 @@ JSONで intro（話者名や引用符を付けない登場口上の本文）、n
     catch { status("プロンプトを初期化できませんでした。"); }
   };
   function update(value) {
-    const next = globalThis.OshaberiNote.readSettings(value);
+    const next = core.readSettings(value);
+    const mayChangeVisibility = core.strictUserBlockActive(settings) || core.strictUserBlockActive(next);
     if (settings && (!next.enabled || next.ollamaUrl !== settings.ollamaUrl || next.ollamaModel !== settings.ollamaModel)) controller?.abort();
     settings = next;
-    controls();
+    if (mayChangeVisibility && session) render();
+    else controls();
   }
   let changed = false;
   platform.subscribe(value => { changed = true; update(value); });

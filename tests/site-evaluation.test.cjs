@@ -575,6 +575,22 @@ test('記事ごとに根拠と重要度を1回で取得し、結果を通信な�
   const expectedRanks = byId('rating-rows').children.map(row => row.children[1].textContent);
   expectedRanks[2] = '判定不能（リンクカード500件）';
   const originalCache = structuredClone(cached.get(cacheKey));
+  const fullyBlocked = { ...settings, noteUserId: 'me', strictUserBlockEnabled: true, authorDisplayRevision: 1,
+    authorDisplayRules: [{ userId: 'creator', displayName: '作者', action: 'hide' }] };
+  const readsBeforeBlock = noteReads;
+  settingsChanged(fullyBlocked);
+  assert.ok(document.getElementById('panel-evaluation').hasAttribute('data-evaluation-author-hidden'));
+  assert.equal(byId('block-notice').hidden, false);
+  assert.equal(byId('load-cache').disabled, true);
+  assert.equal(byId('copy-result').disabled, true);
+  await byId('load-cache').onclick();
+  await byId('profile').onclick();
+  assert.equal(noteReads, readsBeforeBlock);
+  assert.match(byId('status').textContent, /完全ブロック/);
+  assert.deepEqual(cached.get(cacheKey), originalCache);
+  settingsChanged(settings);
+  assert.equal(document.getElementById('panel-evaluation').hasAttribute('data-evaluation-author-hidden'), false);
+  assert.equal(byId('copy-result').disabled, false);
   const card = '[リンクカード]\nタイトル：紹介記事\nURL：https://example.org/n/n123\n';
   const linkCollection = cached.get(cacheKey);
   linkCollection.articles[0].body = '試験用の長文😀'.repeat(3500) + '\n' + card.repeat(300);

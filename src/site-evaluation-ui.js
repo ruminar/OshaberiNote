@@ -18,10 +18,26 @@
     ["extraction-prompt", "プロンプト設定"]
   ];
   let tabIndex = 0;
-  let target, collector, controller, evaluationAbort, settings, result, preparedReviews;
+  let target, collector, controller, evaluationAbort, settings, result, preparedReviews, readingAuthorUrl;
   let collected = new Map(), discussion = [], promptWrites = Promise.resolve();
   const collectionRows = new Map();
   const matches = (value, url) => Boolean(url && value?.replace(/\/$/, "") === url);
+
+  const restrictedMessage = "この作者は完全ブロックの対象です。";
+  const blockedProfile = (url, value = settings) => Boolean(url && core.strictlyBlockedAuthor(value, core.authorId(url)));
+  function blockedInput() {
+    try { return blockedProfile(source.profile(byId("target").value)); }
+    catch { return false; }
+  }
+  function verifyAuthor(url, value = settings) {
+    if (blockedProfile(url, value)) throw new Error(restrictedMessage);
+  }
+  async function verifyCollectionAuthor(url, signal) {
+    readingAuthorUrl = url;
+    verifyAuthor(url);
+    if (platform) verifyAuthor(url, core.readSettings(await platform.load()));
+    signal.throwIfAborted();
+  }
 
   async function openLink(event, url) {
     if (event.type === "auxclick" && event.button !== 1) return;
@@ -175,8 +191,14 @@
 
   function controls() {
     const busy = Boolean(controller || evaluationAbort);
+    const concealed = blockedProfile(target?.authorUrl);
+    const panel = document.getElementById("panel-evaluation");
+    if (concealed) panel.setAttribute("data-evaluation-author-hidden", "");
+    else panel.removeAttribute("data-evaluation-author-hidden");
+    const inputBlocked = blockedInput();
+    byId("block-notice").hidden = !concealed && !inputBlocked;
     byId("target").disabled = byId("profile").disabled = busy;
-    byId("collect").disabled = busy || !target || !slots.some(slot => slot.value.trim()) || Boolean(selectedArticles().length);
+    byId("collect").disabled = busy || concealed || inputBlocked || !target || !slots.some(slot => slot.value.trim()) || Boolean(selectedArticles().length);
     byId("candidate").disabled = busy || !byId("candidate").value;
     byId("add").disabled = byId("candidate").disabled || slots.every(slot => slot.value.trim());
     byId("cancel").disabled = !busy;
@@ -186,16 +208,17 @@
     const snapshot = currentInput();
     const current = result && sameInput(snapshot, result.input);
     const key = api.storage?.local && cacheKey();
-    const selected = key && target?.authorUrl === source.profile(byId("target").value) && selectedArticles();
+    const selected = !concealed && key && target?.authorUrl === source.profile(byId("target").value) && selectedArticles();
     byId("save-cache").disabled = busy || !selected?.length;
-    byId("load-cache").disabled = byId("remove-cache").disabled = busy || !key;
+    byId("remove-cache").disabled = busy || !key;
+    byId("load-cache").disabled = busy || inputBlocked || !key;
     byId("remove-all-cache").disabled = busy || !api.storage?.local;
     byId("replay-cache").disabled = busy || !preparedReviews?.evaluatedAt || !sameExtraction(snapshot, preparedReviews.input);
     byId("run").disabled = busy || !snapshot || Boolean(current);
     byId("stop").disabled = !evaluationAbort;
     byId("question").disabled = byId("reference").disabled = busy || !current;
     byId("discuss").disabled = byId("question").disabled || !byId("question").value.trim();
-    for (const id of ["copy-result", "copy-detail", "copy-all"]) byId(id).disabled = !result;
+    for (const id of ["copy-result", "copy-detail", "copy-all"]) byId(id).disabled = !result || concealed;
     if (result) {
       showLinks(byId("result-meta"), `${current ? "" : "現在の条件では未評価です。以下は前回の鑑定です。\n\n"}${result.meta}`);
       byId("detail-previous").hidden = Boolean(current);
@@ -249,11 +272,12 @@
     controller = new AbortController(); controls();
     try { await task(controller.signal); }
     catch (error) { showLinks(byId("status"), controller.signal.aborted ? "取得を中止しました。" : (error.message || "取得に失敗しました。")); }
-    finally { controller = undefined; controls(); }
+    finally { controller = undefined; readingAuthorUrl = undefined; controls(); }
   }
 
   byId("profile").onclick = () => run(async signal => {
     const url = source.profile(byId("target").value);
+    await verifyCollectionAuthor(url, signal);
     byId("status").textContent = "公開プロフィールを取得中…";
     const next = await read(url, "profile", signal);
     if (target?.authorUrl !== url) {
@@ -333,6 +357,8 @@
       byId("status").textContent = `未取得の記事を取得中（${index + 1} / ${pending.length}）`;
       try {
         const article = await read(url, "article", signal, index === 0);
+        signal.throwIfAborted();
+        verifyAuthor(target.authorUrl);
         collected.set(url, { ...article, capturedAt: new Date().toISOString() });
         collectionRows.set(url, articleResultFor(article)); captured++;
       } catch (error) {
@@ -360,7 +386,7 @@
 
   function currentInput() {
     const extraction = byId("extraction-prompt-preview").value;
-    if (!target || !settings?.enabled || !settings.ollamaModel || !extraction.trim()) return null;
+    if (!target || blockedProfile(target.authorUrl) || !settings?.enabled || !settings.ollamaModel || !extraction.trim()) return null;
     try {
       if (source.profile(byId("target").value) !== target.authorUrl) return null;
       const articles = selectedArticles().map(({ capturedAt, ...article }) => article);
@@ -456,7 +482,7 @@
   }
 
   async function sendEvaluation(input, task, onStart = () => {}) {
-    if (evaluationAbort || controller) return;
+    if (evaluationAbort || controller || blockedProfile(input.author.url)) return;
     evaluationAbort = new AbortController();
     const signal = evaluationAbort.signal;
     const startedAt = performance.now();
@@ -481,6 +507,7 @@
           throw new Error("記事本文の送信が許可されませんでした。評価する場合は「評価する」を押し、Firefoxの確認画面で許可してください。");
         }
       }
+      if (platform) verifyAuthor(input.author.url, core.readSettings(await platform.load()));
       signal.throwIfAborted();
       const state = await api.runtime.sendMessage({ type: "chat-operation", operation: "get" });
       if (!state?.ok) throw new Error(state?.error || "Ollamaの接続状態を確認できませんでした。");
@@ -688,6 +715,7 @@
 
   byId("load-cache").onclick = () => run(async signal => {
     const key = cacheKey(), url = source.profile(byId("target").value);
+    await verifyCollectionAuthor(url, signal);
     const cached = (await api.storage.local.get(key))[key];
     if (!cached) throw new Error("指定した作者のテスト用キャッシュがありません。");
     const { target: profile, articles, notes, savedAt, fingerprints, evidence, hasMedia } = cached;
@@ -701,6 +729,7 @@
     }
     const currentPromptHash = evidence?.format === 5 ? await promptHash(byId("extraction-prompt-preview").value) : null;
     signal.throwIfAborted();
+    verifyAuthor(url);
     target = profile;
     collector = undefined;
     preparedReviews = undefined;
@@ -804,7 +833,7 @@
   }
 
   for (const kind of ["result", "detail", "all"]) byId(`copy-${kind}`).onclick = async () => {
-    if (!result) return;
+    if (!result || blockedProfile(result.input.author.url)) return;
     const { input, summary, detail, evaluatedAt } = result;
     const heading = `# クリエイター能力鑑定 · ${input.author.name}\n${input.author.url}\n評価日時 ${evaluatedAt}\nモデル ${input.model}\n\n参照記事\n${input.articles.map(article => `- ${article.url}`).join("\n")}`;
     const parts = [heading];
@@ -864,10 +893,13 @@
   selectTab(0);
   byId("back").onclick = () => { if (tabIndex > 0) selectTab(tabIndex - 1, true); };
   byId("next").onclick = () => { if (tabIndex + 1 < tabNames.length) selectTab(tabIndex + 1, true); };
+  byId("block-settings").onclick = () => document.getElementById("nav-authors").onclick?.();
   initializePrompt("extraction-prompt", extractionPromptKey, defaultExtractionPrompt, "extraction-prompt-preview", buildExtractionPrompt, "記事評価プロンプト");
   function updateSettings(value) {
     const next = core.readSettings(value);
     if (settings && (!next.enabled || next.ollamaUrl !== settings.ollamaUrl || next.ollamaModel !== settings.ollamaModel)) evaluationAbort?.abort();
+    if (blockedProfile(readingAuthorUrl, next)) controller?.abort();
+    if (blockedProfile(target?.authorUrl, next)) evaluationAbort?.abort();
     const dashboardChanged = next.dashboardDisabled !== settings?.dashboardDisabled;
     settings = next; controls();
     if (dashboardChanged) {

@@ -29,7 +29,7 @@
       <aside class="home-sidebar">
         <header class="home-brand">
           <h1>おしゃべりnote</h1>
-          <span id="version" class="muted">0.1.10</span>
+          <span id="version" class="muted">0.2.0</span>
         </header>
         <p id="mode" class="muted">設定とホームの転送状態を確認しています…</p>
         <p id="status" role="status" aria-live="polite"></p>
@@ -111,6 +111,7 @@
             <button type="button" id="evaluation-stop" class="secondary" disabled>評価を中止</button>
           </div>
           <p id="evaluation-status" role="status"></p>
+          <p id="evaluation-block-notice" role="status" hidden>この作者は完全ブロックの対象です。 <button type="button" id="evaluation-block-settings" class="secondary">ユーザーの表示管理</button></p>
           <details id="evaluation-invalid-response" hidden>
             <summary>読み取れなかったOllamaの応答</summary>
             <textarea id="evaluation-invalid-response-text" rows="8" aria-label="読み取れなかったOllamaの応答" readonly></textarea>
@@ -359,6 +360,8 @@
         </section>
         <section id="panel-authors" aria-labelledby="authors-heading" hidden>
           <h2 id="authors-heading">ユーザーの表示管理</h2>
+          <label class="check-option" for="strict-user-block"><input id="strict-user-block" type="checkbox" aria-describedby="strict-user-block-help" disabled>非表示ユーザをミュートでなく完全ブロックする</label>
+          <p id="strict-user-block-help" class="muted">ONにすると、非表示ユーザの記事や関連情報、通知、コメント、リンクを非表示または無効化し、直接アクセスも制限します。OFFにすると従来のミュート動作に戻ります。</p>
           <p id="authors-state" class="muted" role="status"></p>
           <h3 id="authors-hidden-heading">非表示</h3>
           <ul id="authors-hidden" class="author-list"></ul>
@@ -388,7 +391,7 @@
       </div>
     </div>
     <p class="muted">ブラウザの拡張アイコンを押すと、ONに戻してこの画面を開きます。</p>
-    <footer>非公式拡張 · 0.1.10 · note株式会社とは関係ありません。<br>この画面は拡張内にあり、noteの通常ホームを読み込みません。記事の取得・表示・操作はnote公式画面で行います。</footer>
+    <footer>非公式拡張 · 0.2.0 · note株式会社とは関係ありません。<br>この画面は拡張内にあり、noteの通常ホームを読み込みません。記事の取得・表示・操作はnote公式画面で行います。</footer>
   </main>
   <dialog id="clear-favorite-dialog" class="chat-tag-dialog" aria-labelledby="clear-favorite-message">
     <p id="clear-favorite-message"></p>
