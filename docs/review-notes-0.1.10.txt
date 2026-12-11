@@ -1,0 +1,9 @@
+OshaberiNote is an unofficial desktop extension for note.com. Version 0.1.10 adds “冒険に出る”, a text adventure for discovering creators and their posts.
+
+To test the adventure, open the extension home, choose “冒険に出る”, enter ruminar as the starting creator, and click “冒険を開始”. After the first battle, click “仲間候補を見る”, select one candidate, and click “仲間を選んで進む”. “闘いの記録” shows the articles discovered during the run. Basic play uses preset dialogue when Ollama is unavailable.
+
+The extension reads public pages only as the user progresses. It opens the selected creator's latest article and reads the first page of the current creator's public followers list when requested. It does not automatically paginate or interact with Like buttons. For a paid article, only the public preview before the verified purchase boundary can be summarized.
+
+Optional summaries and narration use the user's configured Ollama endpoint. To test them, install Ollama and a model, then choose “LLMの設定” and “接続・再試行”. On Firefox, allow the Website Content permission when prompted. INSTALL.md includes setup instructions. Browser permissions are unchanged.
+
+The Firefox review-source archive includes build instructions in README_BUILDING.md.

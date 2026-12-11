@@ -1,6 +1,8 @@
-# おしゃべりnote 0.1.9
+# おしゃべりnote 0.1.10
 
 noteのホームをOllamaチャットに置き換える、PC版Chrome・Edge・Firefox向けの非公式拡張です。ひきこもりnote v0.3.0のひとみしりモードを基にしています。
+
+0.1.10では、フォロワーから仲間を選び、新しいクリエイターと記事に出会う「冒険に出る」を追加しました。詳しくは[リリースノート](docs/release-notes-0.1.10.md)を参照してください。
 
 0.1.9では、投稿企画の応募記事にも「有料記事を非表示」を適用し、割引価格や定価が購入ボタン内に表示される記事の有料アラートを修正しました。詳しくは[リリースノート](docs/release-notes-0.1.9.md)を参照してください。
 
@@ -18,7 +20,7 @@ noteのホームをOllamaチャットに置き換える、PC版Chrome・Edge・F
 
 お気に入りはCtrlまたはShiftを押しながら登録すると先頭へ追加できます。noteの左メニューとハンバーガーメニューでは、グループ切り替えや検索後にお気に入り一覧のスクロール位置を復元します。
 
-## 冒険に出る（試作）
+## 冒険に出る
 
 専用ホームの「冒険に出る」で起点のnoteユーザーを指定します。「仲間候補を見る」でフォロワー一覧の初期表示から最大3人を選び、そこから利用者が選んだ1人の最新記事を取得します。「闘いの記録」では記事へのリンクとOllamaによる3行要約を確認できます。Ollama未設定でも定型演出で進められます。 [冒険に出るの設計書](spec/OshaberiNote-Adventure-Design.md)
 
@@ -59,8 +61,8 @@ noteのホームをOllamaチャットに置き換える、PC版Chrome・Edge・F
 ## 導入
 
 1. [GitHub Release](https://github.com/ruminar/OshaberiNote/releases)から対象ブラウザのZIPをダウンロードし、展開します。ソースから生成する場合は PowerShellから `.\scripts\package.ps1` で構文・自動テストと両ブラウザの配布生成を実行できます。
-2. Chrome / Edgeの拡張管理画面で開発者モードを有効にし、ZIPの展開先（ソースから生成した場合は `dist/OshaberiNote-0.1.9-chromium`）を「パッケージ化されていない拡張機能」として読み込みます。
-3. Firefoxでは `about:debugging#/runtime/this-firefox` →「一時的なアドオンを読み込む」から ZIPの展開先の `manifest.json`（ソースから生成した場合は `dist/OshaberiNote-0.1.9-firefox/manifest.json`）を指定します。Firefox 140以上が必要です。Androidは対象外です。
+2. Chrome / Edgeの拡張管理画面で開発者モードを有効にし、ZIPの展開先（ソースから生成した場合は `dist/OshaberiNote-0.1.10-chromium`）を「パッケージ化されていない拡張機能」として読み込みます。
+3. Firefoxでは `about:debugging#/runtime/this-firefox` →「一時的なアドオンを読み込む」から ZIPの展開先の `manifest.json`（ソースから生成した場合は `dist/OshaberiNote-0.1.10-firefox/manifest.json`）を指定します。Firefox 140以上が必要です。Androidは対象外です。
 4. ひきこもりnoteは無効にして、Ollamaを起動します。拡張アイコンから専用ホームの「LLMの設定」を開き、「接続・再試行」で接続先へのアクセスを許可し、モデルを選択します。
 5. メッセージを入力して「送信」を押します。Ctrl+Enterで送信、Enterで改行します。IME変換中はショートカットで送信しません。送信後は入力欄へフォーカスを戻し、応答を待ちながら次のメッセージを書けます。次の送信は生成終了後に可能です。中止・新しい会話・再読み込み・接続先変更も確認してください。
 
