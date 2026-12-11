@@ -49,7 +49,7 @@ test("ハードでは通常ダメージと追加ダメージが2倍になり、�
   assert.equal(first.rows[0].alive, true);
   const hard = battle([member("opening", 4, 1), member("newcomer", 20, 2)], 2, "newcomer", true);
   const normal = battle([member("opening", 4, 1), member("newcomer", 20, 2)], 2, "newcomer");
-  assert.equal(hard.defeated, normal.defeated);
+  assert.equal(hard.defeated, normal.defeated * 3);
   assert.deepEqual(display(hard.rows.map(row => [row.damage, row.extra, row.hp])), [[6, 6, 8], [4, 0, 0]]);
 });
 
@@ -58,7 +58,17 @@ test("無料記事へ飛ばさず、日時で最新の有料記事を特定す�
   const paid = { paid: true, publishedAt: "2026-12-11" };
   assert.equal(latest({ candidates: [{ pinned: true, publishedAt: "2026-12-01" }, paid] }), paid);
   assert.equal(latest({ candidates: [], empty: true }), null);
-  assert.throws(() => latest({ candidates: [{ publishedAt: null }, paid] }), /公開日時/);
+  assert.throws(() => latest({ candidates: [], empty: false }), /記事一覧を取得できません/);
+});
+
+test("公開日時が欠けているときは一覧の2番目を優先し、1件ならその記事を使う", () => {
+  const { latest } = runtime().OshaberiNoteAdventure;
+  const first = { pinned: true, publishedAt: null };
+  const second = { publishedAt: "2026-12-05" };
+  const third = { publishedAt: "2026-12-11" };
+  assert.equal(latest({ candidates: [first, second, third] }), second);
+  assert.equal(latest({ candidates: [first] }), first);
+  assert.equal(latest({ candidates: [third, first] }), first);
 });
 
 test("選択済みの作者も候補に含め、空の抽選と最大3件を扱う", () => {
@@ -142,7 +152,7 @@ test("公式ヘッダーの表示前は読まず、表示後に遅れて入る�
 
 for (const [paidEncounter, hard] of [[true, false], [false, false], [false, true]]) test(paidEncounter
   ? "画面操作の際だけ専用タブを遷移させ、候補の先読みと二重加入を防ぐ"
-  : hard ? "ハードを開始時に選び、実際の撃破数と3倍のスコアを別々に表示する"
+  : hard ? "ハードを開始時に選び、3倍の撃破数を各戦闘の表示と累計に使う"
     : "設定した自分のユーザーで始め、初期HPが0でも仲間を加えて冒険を続けられる", async () => {
   const html = fs.readFileSync(path.join(__dirname, "../home.html"), "utf8");
   const document = documentFromHtml(html);
@@ -152,7 +162,10 @@ for (const [paidEncounter, hard] of [[true, false], [false, false], [false, true
     [article, { title: "最新記事", url: article, body: "本文", bodyLength: 2500, count: 0, liked: true }],
     [`${profile}/followers`, [{ id: "creator", url: profile, name: "起点" }, { id: "follower", url: follower, name: "候補" }]],
     [`${follower}/followers`, [{ id: "creator", url: profile, name: "現在の作者名" }]],
-    [follower, { authorUrl: follower, name: "候補", candidates: [{ title: "仲間の記事", url: `${follower}/n/n234`, paid: paidEncounter, publishedAt: "2026-12-11" }] }],
+    [follower, { authorUrl: follower, name: "候補", candidates: [
+      { title: "固定記事", url: `${follower}/n/n111`, pinned: true, publishedAt: null },
+      { title: "仲間の記事", url: `${follower}/n/n234`, paid: paidEncounter, publishedAt: "2026-12-11" }
+    ] }],
     [`${follower}/n/n234`, paidEncounter ? { paid: true, title: "課金タイトル", preview: "無料の冒頭だけ" }
       : { title: "仲間の記事", url: `${follower}/n/n234`, body: "仲間の本文", bodyLength: 600, count: 12, liked: false }]
   ]);
@@ -232,7 +245,7 @@ for (const [paidEncounter, hard] of [[true, false], [false, false], [false, true
   assert.equal(outputs.length, 2);
   assert.equal(outputs[0].body, "本文");
   assert.equal(outputs[1].body, undefined);
-  assert.equal(outputs[1].defeated, 25);
+  assert.equal(outputs[1].defeated, hard ? 75 : 25);
   assert.equal(outputs[1].leadName, outputs[1].rows[0].name);
   assert.match(storyPrompts[0], /^簡潔に実況してください。/);
   assert.match(storyPrompts[0], /戦闘表の先頭にいる作者（leadName）とその仲間たちは、同じ反乱軍の味方で、協力して帝国兵と戦います。/);
@@ -240,12 +253,13 @@ for (const [paidEncounter, hard] of [[true, false], [false, false], [false, true
   assert.match(storyPrompts[0], /その作者が単騎で戦う場面/);
   assert.match(storyPrompts[0], /味方同士の対戦、勝ち負け、優劣は描写しない/);
   assert.match(storyPrompts[0], /帝国兵を何人倒したかは、今回の確定撃破数（defeated）どおりに/);
-  assert.match(by("battle").textContent, /ステージ 1 · 累計撃破数 25 · 生存 1人/);
+  assert.match(by("battle").textContent, new RegExp(`ステージ 1 · 累計撃破数 ${hard ? 75 : 25} · 生存 1人`));
+  assert.doesNotMatch(by("battle").textContent, /スコア/);
   if (hard) {
-    assert.match(by("battle").textContent, /生存 1人 \(HARD\)スコア 75/);
+    assert.match(by("battle").textContent, /生存 1人 \(HARD\)/);
     by("hard").checked = false;
   } else {
-    assert.doesNotMatch(by("battle").textContent, /\(HARD\)|スコア/);
+    assert.doesNotMatch(by("battle").textContent, /\(HARD\)/);
   }
   assert.doesNotMatch(by("battle").textContent, /戦死/);
   assert.equal(outputs[1].rows[0].alive, true);
@@ -270,13 +284,13 @@ for (const [paidEncounter, hard] of [[true, false], [false, false], [false, true
     assert.equal(profileReads, 2);
     assert.equal(articleReads, 2);
     assert.equal(followerArticleReads, 6);
-    assert.match(by("battle").textContent, /ステージ 2 · 累計撃破数 32 · 生存 1人/);
-    assert.match(by("battle").textContent, /この戦闘の撃破数 7/);
-    assert.equal(outputs.at(-1).defeated, 7);
+    assert.match(by("battle").textContent, new RegExp(`ステージ 2 · 累計撃破数 ${hard ? 96 : 32} · 生存 1人`));
+    assert.match(by("battle").textContent, new RegExp(`この戦闘の撃破数 ${hard ? 21 : 7}`));
+    assert.equal(outputs.at(-1).defeated, hard ? 21 : 7);
     assert.match(by("battle").textContent, /0 → 0（戦死）/);
     const newcomerHp = hard ? 4 : 8;
     assert.match(by("battle").textContent, new RegExp(`12 → ${newcomerHp}`));
-    if (hard) assert.match(by("battle").textContent, /生存 1人 \(HARD\)スコア 96/);
+    if (hard) assert.match(by("battle").textContent, /生存 1人 \(HARD\)/);
     assert.match(by("records").textContent, /耐久力 0 → 0 → 0（戦死）/);
     assert.match(by("records").textContent, new RegExp(`耐久力 12 → ${newcomerHp}`));
     assert.doesNotMatch(by("records").textContent, /仲間の記事\(スキ済み\)/);

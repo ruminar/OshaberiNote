@@ -375,7 +375,6 @@ JSONで intro（話者名や引用符を付けない登場口上の本文）、n
     if (area.hidden) return;
     const alive = session.records.filter(member => !member.defeatedStage).length;
     area.append(element("h3", `ステージ ${session.stage} · 累計撃破数 ${session.totalDefeated} · 生存 ${alive}人${session.hard ? " (HARD)" : ""}`));
-    if (session.hard) area.append(element("p", `スコア ${session.totalDefeated * 3}`));
     renderPaidEncounter(area);
     if (session.last) {
       const { rows, story, defeated } = session.last;

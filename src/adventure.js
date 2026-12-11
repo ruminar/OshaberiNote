@@ -18,12 +18,13 @@
   }
 
   function latest(profile) {
-    if (!profile.candidates.length && profile.empty) return null;
-    const entries = [...profile.candidates];
-    if (!entries.length || entries.some(entry => !Number.isFinite(Date.parse(entry.publishedAt)))) {
-      throw new Error("記事一覧から最新記事の公開日時を確認できませんでした。");
+    const entries = profile.candidates;
+    if (!entries.length) {
+      if (profile.empty) return null;
+      throw new Error("クリエイターページの記事一覧を取得できませんでした。");
     }
-    return entries.sort((first, second) => Date.parse(second.publishedAt) - Date.parse(first.publishedAt))[0];
+    if (entries.some(entry => !Number.isFinite(Date.parse(entry.publishedAt)))) return entries[1] ?? entries[0];
+    return [...entries].sort((first, second) => Date.parse(second.publishedAt) - Date.parse(first.publishedAt))[0];
   }
 
   function followers(doc, win, url) {
@@ -66,7 +67,7 @@
     const alive = party.filter(member => firstBattle || member.hp > 0);
     const totalAttack = alive.reduce((sum, member) => sum + member.attack, 0);
     // 基準は攻撃力100につき1体。初戦の1倍からステージごとに0.2ずつ増え、ステージ6で2倍。
-    const defeated = Math.floor(totalAttack * (stage + 4) / 500);
+    const defeated = Math.floor(totalAttack * (stage + 4) / 500) * (hard ? 3 : 1);
     const ordered = [...party].sort((first, second) => second.hp - first.hp || first.joinedStage - second.joinedStage);
     const rows = ordered.map((member, index) => {
       const damage = !firstBattle && member.hp > 0
