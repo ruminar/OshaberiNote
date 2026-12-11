@@ -338,6 +338,7 @@
   };
   byId("collect").onclick = () => run(async signal => {
     if (source.profile(byId("target").value) !== target.authorUrl) throw new Error("対象を変更する場合は、先に公開プロフィールを取得してください。");
+    await verifyCollectionAuthor(target.authorUrl, signal);
     const selected = new Map();
     for (const slot of slots) {
       if (!slot.value.trim()) continue;

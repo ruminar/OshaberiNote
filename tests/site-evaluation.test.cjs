@@ -18,7 +18,8 @@ async function verifyArticleCollection(interruption) {
   let fallbackReads = 0;
   let releaseDelay, clearedDelay, staleTab, headerReady = false;
   let clock = Date.now(), temporarilyMissing = interruption === 'tab-temporary';
-  let tab;
+  let tab, settingsChanged;
+  let settings = { enabled: true, noteUserId: 'me' };
   const chrome = { tabs: {
     getCurrent: async () => ({ windowId: 7, index: 2 }),
     async create(options) {
@@ -67,7 +68,10 @@ async function verifyArticleCollection(interruption) {
       releaseDelay = callback;
       return delays.length;
     },
-    clearTimeout(id) { clearedDelay = id; }
+    clearTimeout(id) { clearedDelay = id; },
+    OshaberiNotePlatform: interruption === 'blocked' ? {
+      load: async () => settings, subscribe(listener) { settingsChanged = listener; }
+    } : undefined
   });
   for (const file of ['common', 'articles', 'chat-tags', 'site-evaluation-source', 'site-evaluation-ratings', 'site-evaluation-ui']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, `../src/${file}.js`), 'utf8'), context);
@@ -83,6 +87,25 @@ async function verifyArticleCollection(interruption) {
   two.value = second;
   const collection = byId('collect').onclick();
   await new Promise(resolve => setImmediate(resolve));
+  if (interruption === 'blocked') {
+    assert.deepEqual(visited, [authorUrl, first]);
+    assert.deepEqual(navigations, [first, second]);
+    settings = { ...settings, strictUserBlockEnabled: true, authorDisplayRevision: 1,
+      authorDisplayRules: [{ userId: 'creator', displayName: '作者', action: 'hide' }] };
+    settingsChanged(settings);
+    // 待機のタイマーを解放しても、ブロック設定により取得は中止される。
+    headerReady = true;
+    releaseDelay();
+    await collection;
+    assert.equal(clearedDelay, 1);
+    assert.match(byId('status').textContent, /取得を中止/);
+    assert.equal(byId('results').querySelectorAll('details').length, 1);
+    assert.equal(byId('collect').disabled, true);
+    await byId('collect').onclick();
+    assert.deepEqual(visited, [authorUrl, first]);
+    assert.deepEqual(navigations, [first, second]);
+    return;
+  }
   if (!interruption || interruption === 'cancelled') {
     assert.deepEqual(delays, [400]);
     assert.deepEqual(navigations, [first, second]);
@@ -147,6 +170,7 @@ test('サイト評価は右隣の取得タブ1つで対象作者の記事だけ�
 test('取得用タブが閉じられた場合は取得済み結果を残して中断する', () => verifyArticleCollection('closed'));
 test('取得用タブが別ページへ移った場合は新しいタブを開かない', () => verifyArticleCollection('moved'));
 test('次の記事のヘッダー待機中に中止すると取得済み結果だけが残る', () => verifyArticleCollection('cancelled'));
+test('本文の取得中に作者が完全ブロック対象になったら取得を中止する', () => verifyArticleCollection('blocked'));
 test('タブの照会が一時失敗した場合も同じタブを使って取得を続ける', () => verifyArticleCollection('tab-temporary'));
 test('遷移先が表示されなかった場合は同じタブで遷移を一度やり直す', () => verifyArticleCollection('stalled'));
 test('記事ヘッダーが確認できなくても画面を再読み込みせず本文取得を試す', () => verifyArticleCollection('header-fallback'));

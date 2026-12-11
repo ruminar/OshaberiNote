@@ -1,0 +1,7 @@
+OshaberiNote is an unofficial desktop extension for note.com. Version 0.2.0 adds opt-in local blocking to the existing mute list. Browser permissions are unchanged.
+
+To test the new setting, open the extension home and save ruminar as the example note user ID. Open https://note.com/seisei_surumono. Under “この作者の表示”, choose “非表示” and click “変更を保存”. In “ユーザーの表示管理”, enable “非表示ユーザをミュートでなく完全ブロックする”. Opening the same creator URL now shows the block notice with the name and ID. Its settings button opens that author's row.
+
+A note article search for only from:@seisei_surumono opens an extension notice with a new author-search field. With complete blocking off, the notice also offers a link to the creator page. When testing “冒険に出る” or “クリエイター能力鑑定”, entering this author with complete blocking on stops the new lookup. For a basic adventure test with an unblocked author, enter ruminar and choose “冒険を開始”. Basic play uses preset dialogue when Ollama is unavailable.
+
+To reproduce the Firefox package from the source archive, follow README_BUILDING.md. The basic block-setting check does not require Ollama or a purchase.
