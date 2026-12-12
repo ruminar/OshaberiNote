@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /* 原文を保持し、完了したAI回答の箇条書き・太字・HTTP(S)リンク・タグを安全なDOMで表示する。 */
 (() => {
   "use strict";

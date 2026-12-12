@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /* 取得専用タブを使ったサイト評価の試作画面。 */
 (() => {
   "use strict";

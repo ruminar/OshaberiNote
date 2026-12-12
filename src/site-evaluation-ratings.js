@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /* 作品群の鑑定結果と、公開記録から計算する能力値。 */
 (() => {
   "use strict";

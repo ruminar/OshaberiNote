@@ -1,4 +1,5 @@
-﻿param(
+﻿# SPDX-License-Identifier: GPL-3.0-only
+param(
     [ValidateSet('all', 'chromium', 'firefox')]
     [string]$Browser = 'all'
 )

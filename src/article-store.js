@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /* 背景処理だけが記事の永続DBを操作する。本文は記事IDごとに一度だけ保存する。 */
 (() => {
   "use strict";

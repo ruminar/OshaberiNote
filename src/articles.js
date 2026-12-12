@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /* 記事の資料と会話は永続保存し、受け渡し依頼はブラウザセッションへ束縛する。 */
 (() => {
   "use strict";

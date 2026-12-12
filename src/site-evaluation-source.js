@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /* サイト評価の取得試作。対象と一致するnoteの表示DOMだけを読む。 */
 (() => {
   "use strict";

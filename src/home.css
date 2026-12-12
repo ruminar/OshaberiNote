@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
 /* 専用ホーム全体の配色。明示設定を優先し、システム選択時はOSに追従する。 */
 :root {
   color-scheme: light;

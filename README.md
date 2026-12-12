@@ -1,6 +1,8 @@
-# おしゃべりnote 0.2.0
+# おしゃべりnote 0.2.1
 
 noteのホームをOllamaチャットに置き換える、PC版Chrome・Edge・Firefox向けの非公式拡張です。ひきこもりnote v0.3.0のひとみしりモードを基にしています。
+
+0.2.1では、ライセンスを MIT から GPL-3.0-only に変更しました。詳しくは[0.2.1のリリースノート](docs/release-notes-0.2.1.md)を参照してください。
 
 0.2.0では、ユーザーの表示管理に完全ブロックを追加しました。詳しくは[リリースノート](docs/release-notes-0.2.0.md)を参照してください。
 
@@ -63,8 +65,8 @@ noteのホームをOllamaチャットに置き換える、PC版Chrome・Edge・F
 ## 導入
 
 1. [GitHub Release](https://github.com/ruminar/OshaberiNote/releases)から対象ブラウザのZIPをダウンロードし、展開します。ソースから生成する場合は PowerShellから `.\scripts\package.ps1` で構文・自動テストと両ブラウザの配布生成を実行できます。
-2. Chrome / Edgeの拡張管理画面で開発者モードを有効にし、ZIPの展開先（ソースから生成した場合は `dist/OshaberiNote-0.2.0-chromium`）を「パッケージ化されていない拡張機能」として読み込みます。
-3. Firefoxでは `about:debugging#/runtime/this-firefox` →「一時的なアドオンを読み込む」から ZIPの展開先の `manifest.json`（ソースから生成した場合は `dist/OshaberiNote-0.2.0-firefox/manifest.json`）を指定します。Firefox 140以上が必要です。Androidは対象外です。
+2. Chrome / Edgeの拡張管理画面で開発者モードを有効にし、ZIPの展開先（ソースから生成した場合は `dist/OshaberiNote-0.2.1-chromium`）を「パッケージ化されていない拡張機能」として読み込みます。
+3. Firefoxでは `about:debugging#/runtime/this-firefox` →「一時的なアドオンを読み込む」から ZIPの展開先の `manifest.json`（ソースから生成した場合は `dist/OshaberiNote-0.2.1-firefox/manifest.json`）を指定します。Firefox 140以上が必要です。Androidは対象外です。
 4. ひきこもりnoteは無効にして、Ollamaを起動します。拡張アイコンから専用ホームの「LLMの設定」を開き、「接続・再試行」で接続先へのアクセスを許可し、モデルを選択します。
 5. メッセージを入力して「送信」を押します。Ctrl+Enterで送信、Enterで改行します。IME変換中はショートカットで送信しません。送信後は入力欄へフォーカスを戻し、応答を待ちながら次のメッセージを書けます。次の送信は生成終了後に可能です。中止・新しい会話・再読み込み・接続先変更も確認してください。
 
@@ -192,8 +194,14 @@ GitHubリポジトリの埋め込みは、記事側の枠にある元URLを本�
 
 実ブラウザの権限ダイアログ・noteの最新DOM・LAN接続・実モデル生成は別途手動確認が必要です。手順は [手動確認](docs/manual-test.md) に記載しています。
 
+## ライセンス
+
+現行ソースのライセンスは [GPL-3.0-only](LICENSE) です。既公開のリリースには、各リリースに同梱されたライセンスが適用されます。
+
+[変更履歴](CHANGELOG.md)
+
 ## クレジット
 
-ひきこもりnote v0.3.0のソースを複製・改修しています。原著作権表示とMITライセンスは `THIRD_PARTY_LICENSE` に保持しています。note株式会社・Ollamaとは関係ありません。
+ひきこもりnote v0.3.0のソースを複製・改修しています。原著作権表示とMITライセンスは [THIRD_PARTY_LICENSE](THIRD_PARTY_LICENSE) に保持しています。note株式会社・Ollamaとは関係ありません。
 
 記事本文はIndexedDBの記事ID別レコードに一度だけ保存し、履歴・区間・受け渡し情報と同一トランザクションで更新します。本文が変わらない回答更新では本文レコードを書き直しません。旧セッションが残っていれば永続DBへ移行しますが、旧版の終了・再読込ですでに消えたデータは復元できません。記事は設定JSONの移行対象外です。拡張の削除やブラウザによる保存データ削除では失われるため、バックアップ機能の代わりにはなりません。0.1.1では同じ著者の他記事要約を感想とその続きの参考情報へ添える、簡易的な連作対応を試作しています。連作専用タブや複数記事本文の一括送信はありません。

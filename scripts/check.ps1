@@ -1,4 +1,5 @@
-﻿$ErrorActionPreference = 'Stop'
+﻿# SPDX-License-Identifier: GPL-3.0-only
+$ErrorActionPreference = 'Stop'
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
     foreach ($file in @('src/adventure.js', 'src/adventure-ui.js', 'src/site-evaluation-source.js', 'src/site-evaluation-ratings.js', 'src/site-evaluation-ui.js', 'src/tag-discovery.js', 'src/common.js', 'src/author-search.js', 'src/articles.js', 'src/article-store.js', 'src/chat-actions.js', 'src/platform/browser-api.js', 'src/content.js', 'src/user-block.js', 'src/note-ui.js', 'src/embed-likes.js', 'src/routing.js', 'src/background.js', 'src/home.js', 'src/chat-state.js', 'src/ollama.js', 'src/chat-tags.js', 'src/chat-ui.js')) {

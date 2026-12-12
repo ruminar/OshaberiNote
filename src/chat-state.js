@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /* 会話の保存は背景処理の単一キューを経由する。note上へ公開しない。 */
 (() => {
   "use strict";

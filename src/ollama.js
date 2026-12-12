@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /* ストリームの境界とJSON行の境界は一致しない。外部コードは実行しない。 */
 (() => {
   "use strict";

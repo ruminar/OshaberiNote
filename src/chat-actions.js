@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 /* 会話単位の機能定義。ボタンと専用プロンプトをここへ追加する。 */
 (() => {
   "use strict";
