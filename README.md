@@ -1,6 +1,8 @@
-# おしゃべりnote 0.2.1
+# おしゃべりnote 0.2.2
 
 noteのホームをOllamaチャットに置き換える、PC版Chrome・Edge・Firefox向けの非公式拡張です。ひきこもりnote v0.3.0のひとみしりモードを基にしています。
+
+0.2.2では、noteのランキングに「フォロー中のTL」とお気に入りへの導線を追加しました。「有料記事を非表示」が、ランキング・特集ページ（「つくってみた・やってみた」「キャリア」など）・関連記事一覧にも適用されます。拡張機能のアイコンを更新しました。詳しくは[0.2.2のリリースノート](docs/release-notes-0.2.2.md)を参照してください。
 
 0.2.1では、ライセンスを MIT から GPL-3.0-only に変更しました。詳しくは[0.2.1のリリースノート](docs/release-notes-0.2.1.md)を参照してください。
 
@@ -65,8 +67,8 @@ noteのホームをOllamaチャットに置き換える、PC版Chrome・Edge・F
 ## 導入
 
 1. [GitHub Release](https://github.com/ruminar/OshaberiNote/releases)から対象ブラウザのZIPをダウンロードし、展開します。ソースから生成する場合は PowerShellから `.\scripts\package.ps1` で構文・自動テストと両ブラウザの配布生成を実行できます。
-2. Chrome / Edgeの拡張管理画面で開発者モードを有効にし、ZIPの展開先（ソースから生成した場合は `dist/OshaberiNote-0.2.1-chromium`）を「パッケージ化されていない拡張機能」として読み込みます。
-3. Firefoxでは `about:debugging#/runtime/this-firefox` →「一時的なアドオンを読み込む」から ZIPの展開先の `manifest.json`（ソースから生成した場合は `dist/OshaberiNote-0.2.1-firefox/manifest.json`）を指定します。Firefox 140以上が必要です。Androidは対象外です。
+2. Chrome / Edgeの拡張管理画面で開発者モードを有効にし、ZIPの展開先（ソースから生成した場合は `dist/OshaberiNote-0.2.2-chromium`）を「パッケージ化されていない拡張機能」として読み込みます。
+3. Firefoxでは `about:debugging#/runtime/this-firefox` →「一時的なアドオンを読み込む」から ZIPの展開先の `manifest.json`（ソースから生成した場合は `dist/OshaberiNote-0.2.2-firefox/manifest.json`）を指定します。Firefox 140以上が必要です。Androidは対象外です。
 4. ひきこもりnoteは無効にして、Ollamaを起動します。拡張アイコンから専用ホームの「LLMの設定」を開き、「接続・再試行」で接続先へのアクセスを許可し、モデルを選択します。
 5. メッセージを入力して「送信」を押します。Ctrl+Enterで送信、Enterで改行します。IME変換中はショートカットで送信しません。送信後は入力欄へフォーカスを戻し、応答を待ちながら次のメッセージを書けます。次の送信は生成終了後に可能です。中止・新しい会話・再読み込み・接続先変更も確認してください。
 
