@@ -14,6 +14,7 @@
   const noteUi = globalThis.OshaberiNoteUi?.create(document, window, {
     settingsUrl: () => settingsDestination(),
     authorSearchDestination,
+    stopPaidSearch,
     summarizeArticle: article => platform.importArticle(article),
     loadArticleAdjacent: url => globalThis.OshaberiNoteArticles.adjacent(url, fetch, AbortSignal.timeout(10000)),
     copyArticle: (article, publishedAt) => navigator.clipboard.writeText(`タイトル：${article.title}\n著者名：${article.author}\n投稿日：${publishedAt || "不明"}\nURL：${article.url}\n\n本文：\n${article.body}`),
@@ -93,7 +94,7 @@
   let noteSyncPending = false;
   let syncedUrl;
   let blockedPage = false;
-  let leavingAuthorSearch;
+  let leavingSearchUrl;
   const hiddenLinks = new Set();
   const dashboardMarker = "data-oshaberi-note-dashboard-hidden";
   function restoreLinks() {
@@ -157,19 +158,40 @@
     notice.hash = author.userId;
     return notice.href;
   }
+  function paidSearchNotice(url, reason) {
+    const query = new URL(url).searchParams, params = new URLSearchParams({ search: reason });
+    for (const key of ["q", "sort", "mode"]) {
+      if (query.has(key)) params.set(key, query.get(key));
+    }
+    const notice = new URL("author-search.html", platform.homeUrl());
+    notice.hash = params.toString();
+    return notice.href;
+  }
+  function restrictedSearchDestination(url) {
+    if (settings?.enabled && settings.hidePaidArticles && core.articleSearchContext(url) === "note_for_sale") {
+      return paidSearchNotice(url, "paid-only");
+    }
+    return authorSearchDestination(url);
+  }
+  function stopPaidSearch(url) {
+    if (url !== location.href || !settings?.enabled || !settings.hidePaidArticles ||
+        core.articleSearchContext(url) !== "note") return false;
+    leavingSearchUrl = url;
+    location.replace(paidSearchNotice(url, "all-hidden"));
+    return true;
+  }
   function checkHome() {
+    if (leavingSearchUrl === location.href) return;
+    leavingSearchUrl = undefined;
     if (enabled()) {
-      const destination = authorSearchDestination(location.href);
+      const destination = restrictedSearchDestination(location.href);
       if (destination) {
-        if (leavingAuthorSearch !== location.href) {
-          leavingAuthorSearch = location.href;
-          location.replace(destination);
-        }
+        leavingSearchUrl = location.href;
+        location.replace(destination);
         return;
       }
       if (core.shouldRedirect(location.href, settings)) location.replace(platform.homeUrl());
     }
-    leavingAuthorSearch = undefined;
     if (stopped) return;
     if (!settings) { noteUi?.prepareSidebar?.(location.href); return; }
     syncedUrl = location.href;
@@ -229,7 +251,7 @@
     // クリック時の委譲処理なので、SPAで後から追加された公式タブにも対応する。
     const articleTabUrl = core.usesFollowing(settings) && anchor.getAttribute?.("data-id") === "NavigationItem" &&
       anchor.textContent?.trim() === "記事" ? core.articleSearchTabUrl(location.href, anchor.href) : null;
-    const searchDestination = authorSearchDestination(articleTabUrl || anchor.href) || articleTabUrl;
+    const searchDestination = restrictedSearchDestination(articleTabUrl || anchor.href) || articleTabUrl;
     if (searchDestination) {
       event.preventDefault(); event.stopImmediatePropagation(); location.assign(searchDestination); return;
     }
@@ -240,7 +262,7 @@
   }
   function onNavigate(event) {
     if (!enabled() || !event.cancelable) return;
-    const destination = authorSearchDestination(event.destination.url);
+    const destination = restrictedSearchDestination(event.destination.url);
     if (!destination && !core.shouldRedirect(event.destination.url, settings)) return;
     event.preventDefault();
     location.assign(destination || homeDestination());
